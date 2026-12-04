@@ -1,0 +1,1537 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Modo 3D</title>
+<style>
+:root{
+  --bg:#0b1220; --card:#121c30; --card2:#0e1627; --line:#22314d;
+  --text:#eaf0fa; --mute:#8fa3c2; --accent:#ff8a3d; --accent2:#ffb15c;
+  --teal:#3ee0c1; --danger:#ff6b6b; --ok:#4cd98a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Noto Sans Devanagari","Segoe UI",Roboto,sans-serif;
+  font-size:16px;line-height:1.45}
+body{padding:env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom)) 14px;max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
+header img{width:38px;height:38px;border-radius:10px}
+header h1{font-size:20px;margin:0;letter-spacing:.2px}
+header h1 span{color:var(--accent)}
+header small{display:block;color:var(--mute);font-size:12px;margin-top:1px}
+
+.stage{--r:1.7778;width:min(100%, calc(58vh * var(--r)));aspect-ratio:var(--r);margin:4px auto 0;
+  background:#05080f;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
+.stage canvas{width:100%;height:100%;display:block}
+.stage .rec{position:absolute;top:10px;left:10px;background:rgba(255,80,80,.92);color:#fff;font-size:12px;
+  padding:3px 9px;border-radius:99px;display:none;font-weight:600}
+.stage.recording .rec{display:block}
+.stage .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
+  font-size:15px;color:#9fb4d4;background:#05080f;pointer-events:none}
+.stage.filled .hint,.stage.recording .hint{display:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff7a7aaa}100%{box-shadow:0 0 0 16px #ff7a7a00}}
+button.pulse{animation:pulse .7s ease-out 2}
+
+.bar{height:6px;background:var(--card);border-radius:99px;margin:10px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--teal));transition:width .1s linear}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;gap:8px}
+#status{flex:1}
+#time{font-variant-numeric:tabular-nums}
+
+.row{display:flex;gap:8px;margin:12px 0}
+button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:12px 12px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98)}
+button.primary{background:linear-gradient(180deg,var(--accent2),var(--accent));color:#1a0d00;border:0;font-weight:700}
+button.rec-btn{background:linear-gradient(180deg,#ff7a7a,#e8434a);color:#fff;border:0;font-weight:700}
+button:disabled{opacity:.45}
+.row button{flex:1}
+.small{padding:8px 11px;font-size:14px;border-radius:10px}
+
+.settings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px}
+.settings label{font-size:12px;color:var(--mute);display:block}
+.settings input,.settings select{width:100%;margin-top:3px;font:inherit;font-size:15px;color:var(--text);background:var(--card);
+  border:1px solid var(--line);border-radius:10px;padding:9px 8px}
+
+.card{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:14px}
+.card h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+textarea#code{width:100%;min-height:230px;margin-top:10px;background:#070c16;color:#d7e6ff;border:1px solid var(--line);
+  border-radius:10px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;
+  white-space:pre;overflow:auto;tab-size:2}
+textarea#code:focus{outline:2px solid var(--accent);outline-offset:0}
+
+.err{display:none;margin-top:12px;background:#2a1215;border:1px solid #6b2a2f;border-radius:12px;padding:10px 12px;color:#ffd5d5;font-size:14px}
+.err pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 8px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#ffb3b3}
+.err.show{display:block}
+
+.result{display:none}
+.result.show{display:block}
+.result video{width:100%;max-height:46vh;border-radius:10px;background:#000;margin-top:6px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.warn{color:#ffd37a}
+.how{font-size:13.5px;color:var(--mute);padding-left:18px;margin:6px 0 0}
+.how li{margin:3px 0}
+footer{text-align:center;color:var(--mute);font-size:12px;margin-top:18px}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:#1c2a45;color:var(--text);border:1px solid var(--line);padding:9px 16px;border-radius:99px;font-size:14px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <img src="icon-192.png" alt="">
+  <div>
+    <h1>Modo <span>3D</span></h1>
+    <small>कोड डालो, 3D वीडियो पाओ</small>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div class="rec">● रिकॉर्ड हो रहा है</div>
+  <div class="hint" id="hint">पहले कोड डालो,<br>फिर 🎬 वीडियो बनाओ दबाओ</div>
+</div>
+<div class="bar"><i id="barfill"></i></div>
+<div class="meta"><span id="status">तैयार</span><span id="time">0.0 / 10 सेकंड</span></div>
+
+<div class="row">
+  <button class="primary" id="btnRun">▶ चलाओ</button>
+  <button class="rec-btn" id="btnRec">🎬 वीडियो बनाओ</button>
+</div>
+<div class="row" style="margin-top:0">
+  <button class="primary" id="btnFinal">🎞 फ़ाइनल रेंडर (लंबा, रात भर वाला)</button>
+  <button id="btnResume" style="display:none">↻ आगे बढ़ाओ</button>
+</div>
+
+<div class="settings">
+  <div><label for="dur">समय (कोड से)</label><input id="dur" type="number" value="10" readonly></div>
+  <div><label for="aspect">आकार</label>
+    <select id="aspect"><option value="16:9">आड़ा 16:9</option><option value="9:16">खड़ा 9:16</option><option value="1:1">चौकोर 1:1</option></select></div>
+  <div><label for="quality">क्वालिटी</label>
+    <select id="quality"><option value="720">HD 720</option><option value="1080">Full HD 1080</option></select></div>
+</div>
+
+<div class="err" id="err">
+  <b id="errTitle">गलती आई</b>
+  <pre id="errMsg"></pre>
+  <button class="small" id="btnCopyErr">📋 गलती कॉपी करो (AI को भेजने के लिए)</button>
+</div>
+
+<div class="card result" id="result">
+  <h2>✅ वीडियो तैयार है</h2>
+  <video id="vid" controls playsinline></video>
+  <div class="row" style="margin-bottom:0">
+    <button class="primary" id="btnDl">⬇ डाउनलोड करो</button>
+    <button id="btnShare" style="display:none">📤 शेयर करो</button>
+  </div>
+  <p class="note" id="resNote"></p>
+</div>
+
+<div class="card">
+  <h2>कोड यहाँ चिपकाओ</h2>
+  <div class="tools">
+    <button class="small" id="btnPaste">📥 चिपकाओ</button>
+    <button class="small" id="btnClear">🧹 साफ़ करो</button>
+    <button class="small" id="btnSample">🌊 नमूना</button>
+    <button class="small" id="btnSample2">🏔 सैनिक नमूना</button>
+    <button class="small" id="btnRules">📋 AI के लिए नियम</button>
+  </div>
+  <div class="tools">
+    <button class="small" id="btnModel">👤 मॉडल जोड़ो</button>
+    <button class="small" id="btnModelDel">🗑 मॉडल हटाओ</button>
+    <button class="small" id="btnSample3">👩 मॉडल नमूना</button>
+  </div>
+  <div id="mdlList" class="note" style="white-space:pre-line;margin:4px 0">कोई मॉडल नहीं जुड़ा है</div>
+  <input type="file" id="mdlFile" multiple style="display:none">
+  <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"
+    placeholder="यहाँ AI का लिखा 3D कोड चिपकाओ, फिर ऊपर 🎬 वीडियो बनाओ दबाओ"></textarea>
+  <ol class="how">
+    <li>"📋 AI के लिए नियम" दबाओ और किसी भी AI (Claude, ChatGPT, Gemini…) की चैट में चिपकाओ। आख़िर में अपना सीन लिखो।</li>
+    <li>AI का कोड यहाँ चिपकाओ। कोड चिपकाने से कुछ चलेगा नहीं।</li>
+    <li>🎬 वीडियो बनाओ दबाओ। वीडियो बनकर फोन में सेव हो जाएगा।</li>
+    <li>फिर ▶ चलाओ दबाकर वीडियो देखो। बदलाव चाहिए तो AI से बोलो और नया कोड चिपकाओ।</li>
+  </ol>
+</div>
+
+<button class="small" id="btnInstall" style="display:none;margin-top:14px;width:100%">📲 इसे फोन में ऐप की तरह रखो</button>
+<footer>Modo 3D · संस्करण <span id="ver"></span></footer>
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+var APP_VERSION='4.0';
+var THREE_URLS=[
+  'three.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+  'https://unpkg.com/three@0.128.0/build/three.min.js'
+];
+
+function $(id){return document.getElementById(id)}
+var store={
+  get:function(k,d){try{var v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},
+  set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+};
+$('ver').textContent=APP_VERSION;
+
+/* Android ऐप (Capacitor) के अंदर चल रहा है या नहीं */
+function isNative(){
+  try{ return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()); }
+  catch(e){ return false; }
+}
+function plug(name){
+  try{
+    var C=window.Capacitor, P=C&&C.Plugins&&C.Plugins[name];
+    if(!P&&C&&C.registerPlugin) P=C.registerPlugin(name);
+    return P||null;
+  }catch(e){ return null; }
+}
+function blobToB64(blob){
+  return new Promise(function(res,rej){
+    var r=new FileReader();
+    r.onload=function(){ res(String(r.result).split(',')[1]||''); };
+    r.onerror=function(){ rej(r.error||new Error('फ़ाइल पढ़ी नहीं गई')); };
+    r.readAsDataURL(blob);
+  });
+}
+/* बड़ी वीडियो को टुकड़ों में लिखना (हर टुकड़ा 3 का गुणज, ताकि base64 जुड़ सके) */
+function writeBlob(FS,dir,path,blob){
+  var CH=3*256*1024, pos=0, first=true;
+  function next(){
+    if(pos>=blob.size) return Promise.resolve();
+    var part=blob.slice(pos,pos+CH); pos+=CH;
+    return blobToB64(part).then(function(b64){
+      if(first){ first=false; return FS.writeFile({path:path,data:b64,directory:dir,recursive:true}); }
+      return FS.appendFile({path:path,data:b64,directory:dir});
+    }).then(next);
+  }
+  return next();
+}
+
+/* ---------- किसी भी AI को देने वाले नियम ---------- */
+var RULES="You are writing code for \"Modo 3D\", a phone app that turns Three.js code into a 3D video. Read everything below, then reply with ONE JavaScript code block only (no text before or after it).\n\nHOW THE APP RUNS YOUR CODE\nYour code is the body of: new Function(\"THREE\",\"scene\",\"camera\",\"renderer\",\"app\", yourCode). These 5 variables already exist. Never create, import or redeclare them.\n- THREE: Three.js r128 global build (no import/export/require).\n- scene: empty THREE.Scene. camera: PerspectiveCamera (fov 50). renderer: WebGLRenderer (never call renderer.render).\n- app.duration: video length in seconds. You set it (1 to 900, default 10). app.fps = 25. app.W, app.H = video size in pixels.\n- app.onUpdate(function (t, dt) {...}): the ONLY place for motion. t = seconds from 0 to app.duration.\n- app.rand(): seeded random number 0..1, identical on every run. Use it instead of Math.random.\n- app.kit: ready-made helpers (see KIT below).\n\nSTRICT RULES\n1. Output one fenced block of plain JavaScript. No HTML, import, export, require, async, await, fetch, URLs, image/audio files (people and props come only from app.model). The video has no sound (narration and music are added later). A CanvasTexture drawn by your own code is allowed.\n2. Build everything from Geometry + Material. Create objects once at the top and scene.add(...) them. Add your own lights and set scene.background (optional scene.fog). Without lights or with the camera pointing at nothing the video is black.\n3. ALL motion goes inside ONE app.onUpdate(function (t, dt) {...}), computed only from t. The video is rendered frame by frame and may be resumed later, so the same t must always give the same picture. Never use requestAnimationFrame, setInterval, setTimeout, Date.now, performance.now, Math.random, or counters that grow every frame.\n4. Move the camera inside onUpdate: set camera.position and call camera.lookAt(...) every frame.\n5. Set app.duration near the top. One scene = 30 to 60 seconds is best (a long film is made of many scenes, one code each).\n6. Limits: at most 200,000 triangles, 6 lights, no post-processing, no addons (OrbitControls, GLTFLoader...). Shadows only if I ask: renderer.shadowMap.enabled = true, light.castShadow = true, shadow map size at most 2048.\n7. Do not touch the page: no document, window, alert, localStorage. Do not resize the renderer. Use only core Three.js r128 classes.\n8. Put short comments in the code. When I ask for a change, send the COMPLETE updated code in one block, never a patch. If I paste an error, send the COMPLETE corrected code.\n\nKIT (app.kit): create objects once, drive them inside onUpdate\n- kit.person({skin, shirt, pants, boots, hair, hairStyle:'short'|'buzz'|'long'|'none', beard:true, helmet:0xhex or false, mask:0xhex, camo:[c1,c2,c3], pack:false, height:1.75, seed:n}) -> one connected skinned human (hex colors apply directly: skin tone, shirt, pants, boots, hair, mask). helmet:false shows hair. camo gives a camouflage pattern on shirt and pants. A different seed:n gives a different person (random skin, shirt, hair) so crowds look varied; give each person its own seed and its own time offset. Faces +z, feet at y=0. Set position and rotation.y yourself (rotation.y = Math.PI/2 faces +x).\n- ACTING ORDER, every frame, for each person: 1) kit.pose or kit.blend, 2) kit.emote, 3) kit.look, 4) kit.speak, 5) kit.life. Later calls add on top of the pose.\n- kit.pose(p, name, t, speed): 'idle' | 'walk' | 'run' | 'salute' | 'crouch' | 'climb' | 'point' | 'sit' | 'aim'.\n- kit.speed(name, speed) = ground speed in units/s for that gait. Move the person at exactly this speed so feet do not slide (walk about 1.7, run about 4.8).\n- kit.blend(p, nameA, nameB, k, t, speed): smooth change from pose A to pose B, k 0..1 (use kit.smooth(t0,t1,t) for k), e.g. walk -> idle when stopping. Never switch poses abruptly.\n- kit.emote(p, 'angry'|'happy'|'sad'|'neutral', amount 0..1).\n- kit.look(p, x, y, z, amount 0..1): head and eyes turn toward a world point (another person's head, an object, the camera).\n- kit.speak(p, t, amount 0..1): talking with jaw and lips, head nods, eyebrow stress and hand gestures; amount 0 = silent. Use it while narration/dialogue plays.\n- kit.life(p, t, seed): blinking and breathing; give each person a different seed.\n- kit.rifle(p): puts a rifle in the right hand (use with pose 'aim').\n- kit.cape(p, color) cloth on the back. kit.cloth(w, h, color, fix) flag/cloth mesh (fix 'x' = pole on left edge, 'y' = hangs from top). kit.wind(mesh, t, strength 0.1..0.6) every frame.\n- kit.mountains({size, seg, height}) -> mesh; mesh.userData.h(x, z) = ground height, put people on it.\n- kit.snow(count, area, height) -> Points (scene.add it); each frame kit.snowAt(points, t, fallSpeed, cx, cy, cz).\n- kit.smooth(t0, t1, t) = smooth 0..1 ramp.\nWORLD: kit.light('day'|'dusk'|'night'|'overcast') sets sky, fog and lights in one call. kit.sky(topColor,bottomColor) for a custom sky. kit.house({w,d,h,wall,roof}) -> house Group. kit.tree({h,seed,leaf,trunk}) -> tree; call kit.sway(tree,t,strength) every frame so leaves move in the wind. kit.grass(count,area,height,color) -> mesh; call kit.grassAt(grass,t,strength) every frame. kit.cinema({bars:0.1,vignette:0.55,grain:0.08}) adds film look (black bars, dark corners, grain); call it ONCE at the top.\nEverything else (animals, vehicles, smoke, explosions, furniture) you build yourself from basic geometry as small functions.\n\nLOADED MODELS (real character files the user added in the app):\n- var p = app.model('name', {height: 1.7, hair: 0x2a1a10, tint: 0xffffff}) -> a rigged person with real skin and clothes. It uses the same acting functions as kit.person (kit.pose, kit.blend, kit.emote, kit.look, kit.speak, kit.life), in the same order. Create every person ONCE at the top and scene.add(p). The same name can be used many times for different people: change height/hair/tint and use different time offsets (for example t + 0.7*i) so a crowd does not move in sync. Main characters get their own separate code and acting.\n- var gun = app.model('rifle', {length: 0.95}) -> a prop (no skeleton). kit.hold(p, gun, 'R', {grip: 0.3, flip: false}) puts it in the person's hand (flip:true if the barrel points backwards). Use pose 'aim' for aiming.\n- The list of available model names is added at the end of these rules. Use only those names.\n- Model people face +z with feet at y=0, exactly like kit.person.\n\nMINIMAL EXAMPLE\n```js\napp.duration = 8;\nvar K = app.kit;\nscene.background = new THREE.Color(0x9fb3c8);\nscene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1));\nvar ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshPhongMaterial({ color: 0x667755 }));\nground.rotation.x = -Math.PI / 2;\nscene.add(ground);\nvar man = K.person();\nscene.add(man);\napp.onUpdate(function (t, dt) {\n  man.position.set(-5 + t * K.speed('walk', 1), 0, 0);\n  man.rotation.y = Math.PI / 2;\n  K.pose(man, 'walk', t, 1);\n  K.emote(man, 'happy', K.smooth(2, 3, t));\n  K.life(man, t, 0);\n  camera.position.set(man.position.x - 3, 1.6, 6);\n  camera.lookAt(man.position.x, 1, 0);\n});\n```\n\nMY SCENE:\n[Write here: place, time of day, characters and what they do, mood/emotion, camera movement, length in seconds]";
+
+/* ---------- नमूना कोड (चोल जहाज़) ---------- */
+var SAMPLE=[
+'// नमूना: समंदर में चोल जहाज़, कैमरा उसके चारों ओर घूमता है',
+'app.duration = 10;',
+'',
+'scene.background = new THREE.Color(0xf2b27a);',
+'scene.fog = new THREE.Fog(0xf2b27a, 40, 190);',
+'',
+'// रोशनी',
+'var sun = new THREE.DirectionalLight(0xfff1d0, 1.15);',
+'sun.position.set(-30, 40, -20);',
+'scene.add(sun);',
+'scene.add(new THREE.HemisphereLight(0xffddb0, 0x2a5a7a, 0.75));',
+'',
+'// सूरज का गोला',
+'var sunBall = new THREE.Mesh(',
+'  new THREE.SphereGeometry(9, 24, 16),',
+'  new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false })',
+');',
+'sunBall.position.set(-70, 22, -150);',
+'scene.add(sunBall);',
+'',
+'// समंदर',
+'var seaGeo = new THREE.PlaneGeometry(420, 420, 64, 64);',
+'seaGeo.rotateX(-Math.PI / 2);',
+'var sea = new THREE.Mesh(seaGeo, new THREE.MeshPhongMaterial({',
+'  color: 0x1f6f8b, shininess: 70, flatShading: true',
+'}));',
+'scene.add(sea);',
+'var seaPos = seaGeo.attributes.position;',
+'var baseX = [], baseZ = [];',
+'for (var i = 0; i < seaPos.count; i++) {',
+'  baseX.push(seaPos.getX(i));',
+'  baseZ.push(seaPos.getZ(i));',
+'}',
+'function waveH(x, z, t) {',
+'  return Math.sin(x * 0.16 - t * 1.3) * 0.55 + Math.cos(z * 0.13 + t * 0.9) * 0.45;',
+'}',
+'',
+'// दूर के टापू',
+'var rockMat = new THREE.MeshPhongMaterial({ color: 0x3b5a3a, flatShading: true });',
+'[[-90, -120, 14], [60, -150, 20], [130, -90, 11]].forEach(function (p) {',
+'  var isl = new THREE.Mesh(new THREE.ConeGeometry(p[2], p[2] * 0.9, 7), rockMat);',
+'  isl.position.set(p[0], p[2] * 0.3, p[1]);',
+'  scene.add(isl);',
+'});',
+'',
+'// जहाज़ (आगे की तरफ़ +x)',
+'var ship = new THREE.Group();',
+'scene.add(ship);',
+'',
+'var hullGeo = new THREE.BoxGeometry(14, 2.2, 4, 8, 1, 1);',
+'var hp = hullGeo.attributes.position;',
+'for (var j = 0; j < hp.count; j++) {',
+'  var x = hp.getX(j), y = hp.getY(j), z = hp.getZ(j);',
+'  var pinch = 1 - Math.max(0, (x - 2) / 5) * 0.85;',
+'  hp.setZ(j, z * pinch);',
+'  if (x > 4) hp.setY(j, y + (x - 4) * 0.35);',
+'  if (x < -5) hp.setY(j, y + (-5 - x) * 0.3);',
+'}',
+'hullGeo.computeVertexNormals();',
+'var hull = new THREE.Mesh(hullGeo, new THREE.MeshPhongMaterial({ color: 0x6b3f1d, flatShading: true }));',
+'hull.position.y = 1.2;',
+'ship.add(hull);',
+'',
+'// किनारे पर ढालें',
+'var shieldMat = new THREE.MeshPhongMaterial({ color: 0xd9a441 });',
+'for (var k = 0; k < 7; k++) {',
+'  [-1, 1].forEach(function (side) {',
+'    var sh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 14), shieldMat);',
+'    sh.rotation.x = Math.PI / 2;',
+'    sh.position.set(-4.5 + k * 1.4, 2.0, side * (1.95 - Math.max(0, (-4.5 + k * 1.4 - 2) / 5) * 1.5));',
+'    ship.add(sh);',
+'  });',
+'}',
+'',
+'// मस्तूल और पाल',
+'var mast = new THREE.Mesh(',
+'  new THREE.CylinderGeometry(0.14, 0.18, 10, 8),',
+'  new THREE.MeshPhongMaterial({ color: 0x4a2b12 })',
+');',
+'mast.position.set(0, 6, 0);',
+'ship.add(mast);',
+'',
+'var sailGeo = new THREE.PlaneGeometry(6, 5.5, 14, 12);',
+'sailGeo.rotateY(Math.PI / 2);',
+'var sail = new THREE.Mesh(sailGeo, new THREE.MeshPhongMaterial({',
+'  color: 0xf4e8c8, side: THREE.DoubleSide, flatShading: true',
+'}));',
+'sail.position.set(0.2, 6.4, 0);',
+'ship.add(sail);',
+'var sailBase = [];',
+'var sp = sailGeo.attributes.position;',
+'for (var m = 0; m < sp.count; m++) sailBase.push([sp.getZ(m), sp.getY(m)]);',
+'',
+'var yard = new THREE.Mesh(',
+'  new THREE.CylinderGeometry(0.1, 0.1, 6.6, 8),',
+'  new THREE.MeshPhongMaterial({ color: 0x4a2b12 })',
+');',
+'yard.rotation.x = Math.PI / 2;',
+'yard.position.set(0.2, 9.2, 0);',
+'ship.add(yard);',
+'',
+'// हर फ़्रेम की हरकत',
+'app.onUpdate(function (t, dt) {',
+'  // लहरें',
+'  for (var i = 0; i < seaPos.count; i++) {',
+'    seaPos.setY(i, waveH(baseX[i], baseZ[i], t));',
+'  }',
+'  seaPos.needsUpdate = true;',
+'',
+'  // जहाज़ लहरों पर हिलता है',
+'  ship.position.y = waveH(0, 0, t) * 0.9;',
+'  ship.rotation.z = Math.sin(t * 1.3) * 0.045;',
+'  ship.rotation.x = Math.cos(t * 0.9) * 0.035;',
+'',
+'  // पाल हवा से फूलती है',
+'  var puff = 0.9 + 0.25 * Math.sin(t * 2.0);',
+'  for (var n = 0; n < sp.count; n++) {',
+'    var u = sailBase[n][0] / 3, v = sailBase[n][1] / 2.75;',
+'    sp.setX(n, (1 - u * u) * (1 - v * v) * puff);',
+'  }',
+'  sp.needsUpdate = true;',
+'  sailGeo.computeVertexNormals();',
+'',
+'  // कैमरा जहाज़ के चारों ओर घूमता है',
+'  var a = 0.25 + (t / app.duration) * 1.3;',
+'  var r = 30 - (t / app.duration) * 9;',
+'  camera.position.set(Math.cos(a) * r, 6 + t * 0.35, Math.sin(a) * r);',
+'  camera.lookAt(1, 4, 0);',
+'});'
+].join('\n');
+
+var SAMPLE2="// नमूना: गाँव में तीन सैनिक, घर, पेड़, घास, हवा, फ़िल्म का लुक\napp.duration = 14;\nvar K = app.kit;\nK.light('day');\nK.cinema({ bars: 0.1 });\nvar ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshPhongMaterial({ color: 0x6d8a4a }));\nground.rotation.x = -Math.PI / 2;\nscene.add(ground);\nvar house = K.house({ w: 7, d: 5, h: 3 });\nhouse.position.set(6, 0, -8);\nscene.add(house);\nvar trees = [];\nfor (var i = 0; i < 6; i++) {\n  var tr = K.tree({ h: 4 + app.rand() * 2, seed: i });\n  tr.position.set(-10 + i * 4.5, 0, -12 + app.rand() * 3);\n  scene.add(tr);\n  trees.push(tr);\n}\nvar grass = K.grass(2500, 30, 0.45);\ngrass.position.set(0, 0, -2);\nscene.add(grass);\n\nvar men = [];\nfor (var m = 0; m < 3; m++) {\n  var p = K.person({ seed: m + 1, camo: [0x3a4a2c, 0x56663a, 0x2a331f], helmet: m === 1 ? false : 0x3a4a2c, mask: m === 2 ? 0x222222 : undefined, beard: m === 0 });\n  p.position.set(-6 - m * 1.6, 0, m * 1.2 - 1);\n  p.rotation.y = Math.PI / 2;\n  scene.add(p);\n  men.push(p);\n}\nvar spd = K.speed('walk', 1);\napp.onUpdate(function (t, dt) {\n  men.forEach(function (p, i) {\n    var tt = t + i * 0.6, x = -6 - i * 1.6 + Math.min(t, 9) * spd;\n    p.position.x = x;\n    K.blend(p, 'walk', 'idle', K.smooth(8.5, 9.5, t), tt, 1);\n    K.emote(p, i === 1 ? 'happy' : 'neutral', K.smooth(4, 5, t));\n    K.life(p, t, i);\n    if (i === 1) K.speak(p, t, K.smooth(9.5, 10, t));\n  });\n  trees.forEach(function (tr) { K.sway(tr, t, 1); });\n  K.grassAt(grass, t, 1);\n  camera.position.set(-2 + t * 0.25, 1.7, 7);\n  camera.lookAt(men[1].position.x + 1, 1.2, 0);\n});";
+
+/* ---------- तैयारी ---------- */
+var errBox=$('err'), errMsg=$('errMsg'), errTitle=$('errTitle');
+var lastErrorText='';
+var toastTimer=0;
+function toast(msg){
+  var t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('show')},2200);
+}
+function showError(title,e){
+  var m=(e&&e.message)?e.message:String(e||'');
+  errTitle.textContent=title;
+  errMsg.textContent=m;
+  errBox.classList.add('show');
+  lastErrorText='My Modo 3D app gave this error when running your code:\n'+m+'\n\nFix it and send the COMPLETE corrected code again in one code block, following the same rules as before.';
+  $('status').textContent='गलती आई';
+}
+function hideError(){errBox.classList.remove('show');lastErrorText=''}
+function copyText(txt){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(txt).then(function(){return true},function(){return fallbackCopy(txt)});
+  }
+  return Promise.resolve(fallbackCopy(txt));
+}
+function fallbackCopy(txt){
+  var ta=document.createElement('textarea');
+  ta.value=txt; ta.style.cssText='position:fixed;opacity:0;top:0;left:0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  var ok=false; try{ok=document.execCommand('copy')}catch(_){}
+  ta.remove(); return ok;
+}
+
+/* 3D लाइब्रेरी लोड करना (एक के बाद एक लिंक आज़माना) */
+function loadThree(cb){
+  if(typeof THREE!=='undefined'){cb(true);return}
+  var i=0;
+  (function next(){
+    if(i>=THREE_URLS.length){cb(false);return}
+    var s=document.createElement('script');
+    s.src=THREE_URLS[i++]; s.crossOrigin='anonymous';
+    s.onload=function(){ if(typeof THREE!=='undefined')cb(true); else next(); };
+    s.onerror=function(){ s.remove(); next(); };
+    document.head.appendChild(s);
+  })();
+}
+
+$('status').textContent='3D लाइब्रेरी आ रही है…';
+loadThree(function(ok){
+  if(!ok){
+    $('status').textContent='3D लाइब्रेरी नहीं आई';
+    showError('इंटरनेट चाहिए','पहली बार खोलने पर इंटरनेट ज़रूरी है ताकि 3D लाइब्रेरी (three.js) फोन में सेव हो सके। इंटरनेट चालू करके ऐप दोबारा खोलो।');
+    return;
+  }
+  start();
+});
+
+function start(){
+  var canvas=$('cv'), stage=$('stage');
+  var renderer, scene, camera;
+  try{
+    // preserveDrawingBuffer: तस्वीर बफ़र में बनी रहे, ताकि रिकॉर्डिंग में काली न आए
+    renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,preserveDrawingBuffer:true});
+  }catch(e){
+    showError('फोन में 3D (WebGL) नहीं चल रहा','WebGL चालू नहीं है।\n'+e.message);
+    return;
+  }
+  renderer.setPixelRatio(1);
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(50,16/9,0.1,1000);
+
+  // रिकॉर्डिंग के लिए अलग साधारण (2D) कैनवास: 3D की तस्वीर हर फ़्रेम इसमें कॉपी होती है
+  var rec2d=document.createElement('canvas'), rctx=rec2d.getContext('2d');
+
+  var updaters=[], seed=12345;
+  var app={
+    duration:10, W:1280, H:720, fps:25,
+    onUpdate:function(fn){ if(typeof fn==='function') updaters.push(fn); },
+    rand:function(){ seed=(seed+0x6D2B79F5)|0; var x=Math.imul(seed^(seed>>>15),1|seed); x=(x+Math.imul(x^(x>>>7),61|x))^x; return ((x^(x>>>14))>>>0)/4294967296; }
+  };
+
+  function makeKit(){
+    var K={};
+    function M(c){return new THREE.MeshPhongMaterial({color:c,flatShading:true,side:THREE.DoubleSide})}
+    function B(w,h,d,m,x,y,z,p){var b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);p.add(b);return b}
+    function G(x,y,z,p){var g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g}
+    K.smooth=function(a,b,t){var x=Math.min(1,Math.max(0,(t-a)/(b-a)));return x*x*(3-2*x)};
+    function SM(c,s){return new THREE.MeshPhongMaterial({color:c,shininess:s||10})}
+    function T(a,b,h,m,x,y,z,p){var q=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,14),m);q.position.set(x,y,z);p.add(q);return q}
+    function S(r,m,x,y,z,p,sx,sy,sz){var q=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),m);q.position.set(x,y,z);q.scale.set(sx||1,sy||1,sz||1);p.add(q);return q}
+    function CL(v,d){return new THREE.Color(v==null?d:v)}
+    var PAL=[0xf1c9a5,0xe0ac82,0xc68a5e,0xa86b43,0x7a4a2c,0x5a3520];
+    function bone(x,y,z,p){var b=new THREE.Bone();b.position.set(x,y,z);p.add(b);return b}
+    function sst(a,b,x){x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
+    K.person=function(o){
+      o=o||{};
+      var sd=(o.seed||0)*9301+49297,V=o.seed!=null;
+      function rn(){sd=(sd*9301+49297)%233280;return sd/233280}
+      var skin=CL(o.skin,V?PAL[Math.floor(rn()*6)]:0xc68a5e),shirt=CL(o.shirt,V?0x34442a+Math.floor(rn()*0x1a1a1a):0x55663f),
+          pants=CL(o.pants,0x3f4a33),boots=CL(o.boots,0x2a2118),
+          hair=CL(o.hair,V?[0x14100d,0x2a1c12,0x4a3320,0x6b5a4a][Math.floor(rn()*4)]:0x1b1512),
+          camo=o.camo?o.camo.map(function(c){return CL(c)}):null,
+          lipC=skin.clone().multiplyScalar(.7).lerp(new THREE.Color(0x7a2f2f),.35);
+      var P=new THREE.Group(),j={};
+      j.hips=bone(0,.95,0,P); j.torso=bone(0,.1,0,j.hips); j.head=bone(0,.74,0,j.torso); j.jaw=bone(0,.1,0,j.head);
+      [-1,1].forEach(function(s){var n=s<0?'L':'R';
+        j['arm'+n]=bone(s*.27,.55,0,j.torso); j['elb'+n]=bone(0,-.3,0,j['arm'+n]);
+        j['leg'+n]=bone(s*.1,-.08,0,j.hips); j['knee'+n]=bone(0,-.45,0,j['leg'+n]);
+      });
+      var BL=[j.hips,j.torso,j.head,j.armL,j.elbL,j.armR,j.elbR,j.legL,j.kneeL,j.legR,j.kneeR];
+      /* एक ही जुड़ी हुई चमड़ी/कपड़े की सतह (हड्डियों से बँधी) */
+      var pos=[],col=[],si=[],sw=[],ix=[],N=16;
+      function w2(a,b,y,yj,z){var t=sst(-1,1,(yj-y)/z);return [[a,1-t],[b,t]]}
+      function camoC(c,x,y,z){
+        var n=Math.sin(x*9.1+Math.sin(y*7.3))+Math.sin(y*8.7+Math.sin(z*6.1))+Math.sin(z*7.7+x*5.3);
+        return n>.7?camo[2]:(n>-.5?camo[1]:camo[0]);
+      }
+      function tube(keys,cf,wf){
+        var rings=[],base=pos.length/3,i,k;
+        for(i=0;i<keys.length-1;i++)for(k=0;k<3;k++){var f=k/3,a=keys[i],b=keys[i+1];rings.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f])}
+        rings.push(keys[keys.length-1]);
+        rings.forEach(function(r){
+          for(var q=0;q<N;q++){
+            var an=q/N*6.2832,x=r[1]+Math.cos(an)*r[2],z=Math.sin(an)*r[3],c=cf(r[0],x,z),w=wf(r[0]),sh=1+Math.sin(x*53+r[0]*41+z*37)*.025;
+            pos.push(x,r[0],z); col.push(c.r*sh,c.g*sh,c.b*sh);
+            si.push(w[0][0],w[1][0],0,0); sw.push(w[0][1],w[1][1],0,0);
+          }
+        });
+        for(i=0;i<rings.length-1;i++)for(k=0;k<N;k++){var a2=base+i*N+k,b2=base+i*N+(k+1)%N;ix.push(a2,b2,a2+N,b2,b2+N,a2+N)}
+      }
+      function cloth(base,c,x,y,z){return camo?camoC(c,x,y,z):base}
+      tube([[.78,0,.02,.02],[.8,0,.16,.11],[.92,0,.205,.135],[1.05,0,.175,.115],[1.2,0,.2,.125],[1.42,0,.235,.14],[1.56,0,.215,.12],[1.63,0,.1,.075],[1.66,0,.06,.06]],
+        function(y,x,z){return y<1.6?cloth(shirt,1,x,y,z):skin},
+        function(y){return y>1.7?w2(2,1,y,1.72,.06):w2(1,0,y,1.05,.15)});
+      tube([[1.6,0,.06,.06],[1.8,0,.052,.052],[1.84,0,.02,.02]],function(){return skin},function(y){return w2(2,1,y,1.72,.06)});
+      [-1,1].forEach(function(s){
+        var A=s<0?3:5,E=A+1,L=s<0?7:9,K2=L+1,cx=s*.27,lx=s*.1;
+        tube([[1.68,s*.25,.05,.05],[1.62,cx,.075,.075],[1.5,cx,.062,.062],[1.3,cx,.05,.05],[1.15,cx,.044,.044],[1.06,cx,.036,.036],[1.02,cx,.012,.012]],
+          function(y,x,z){return y>1.1?cloth(shirt,1,x,y,z):skin},function(y){return w2(A,E,y,1.3,.1)});
+        tube([[.92,lx,.01,.01],[.9,lx,.1,.1],[.72,lx,.088,.09],[.55,lx,.075,.075],[.42,lx,.065,.067],[.28,lx,.066,.066],[.12,lx,.05,.05],[.05,lx,.045,.045],[.04,lx,.01,.01]],
+          function(y,x,z){return y<.13?boots:cloth(pants,2,x,y,z)},function(y){return w2(L,K2,y,.42,.1)});
+      });
+      var g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      g.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));
+      g.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));
+      g.setIndex(ix); g.computeVertexNormals();
+      var mesh=new THREE.SkinnedMesh(g,new THREE.MeshPhongMaterial({vertexColors:true,shininess:6,skinning:true}));
+      mesh.frustumCulled=false; P.add(mesh); P.updateMatrixWorld(true);
+      mesh.bind(new THREE.Skeleton(BL),mesh.matrixWorld);
+      /* हाथ, पैर, सिर, चेहरा */
+      var skM=SM(skin.getHex(),18),btM=SM(boots.getHex(),25),hrM=SM(hair.getHex(),8),bk=SM(0x14110f,30),wh=SM(0xf2f2ee,60),lp=SM(lipC.getHex(),5);
+      [-1,1].forEach(function(s){
+        var n=s<0?'L':'R'; S(.05,skM,0,-.3,.01,j['elb'+n],.9,1.15,.7); S(.065,btM,0,-.4,.07,j['knee'+n],1,.7,2);
+      });
+      S(.115,skM,0,.13,0,j.head,.92,1.1,1.02); S(.1,skM,0,.19,.075,j.head,1,.18,.55);
+      [-1,1].forEach(function(s){S(.04,skM,s*.07,.08,.07,j.head); S(.026,skM,s*.108,.13,0,j.head,.6,1,1)});
+      S(.07,skM,0,-.06,.035,(j.jaw.add(new THREE.Group()),j.jaw),1.1,.8,1);
+      S(.026,lp,0,-.038,.095,j.jaw,1.5,.35,.55); S(.027,SM(0x1a0c0c,5),0,.065,.086,j.head,1.3,.75,.4); S(.026,lp,0,.08,.097,j.head,1.5,.32,.5);
+      var ns=new THREE.Mesh(new THREE.ConeGeometry(.02,.05,10),skM); ns.rotation.x=1.5708; ns.position.set(0,.12,.12); j.head.add(ns);
+      ['eyeL','eyeR'].forEach(function(n,i){var s=i?1:-1,eg=G(s*.04,.16,.098,j.head); S(.019,wh,0,0,0,eg,1,.75,.6); j['iris'+n.slice(3)]=S(.01,bk,0,0,.01,eg,1,1,.5); j[n]=eg});
+      j.bl=B(.075,.014,.02,hrM,-.04,.2,.093,j.head); j.br=B(.075,.014,.02,hrM,.04,.2,.093,j.head); j.bl.userData.y0=j.br.userData.y0=.2;
+      j.ml=S(.012,lp,-.032,.07,.09,j.head); j.mr=S(.012,lp,.032,.07,.09,j.head);
+      if(o.beard) S(.09,hrM,0,.05,.035,j.head,1,.7,.9);
+      var hs=o.hairStyle||'short';
+      if(o.helmet===false||o.helmet===undefined&&false){}
+      if(o.helmet!==false){
+        var hl=new THREE.Mesh(new THREE.SphereGeometry(.135,18,10,0,6.2832,0,1.7),SM(o.helmet||0x3a4a2c,20)); hl.position.set(0,.16,-.01); hl.scale.set(.98,.95,1.08); hl.rotation.x=-.25; j.head.add(hl);
+      }else if(hs!=='none'){
+        var cp=new THREE.Mesh(new THREE.SphereGeometry(hs==='buzz'?.118:.125,16,10,0,6.2832,0,1.5),hrM); cp.position.set(0,.16,-.01); cp.scale.set(.97,1,1.06); cp.rotation.x=-.28; j.head.add(cp);
+        if(hs==='long') S(.13,hrM,0,.04,-.07,j.head,1,1.35,.8);
+      }
+      if(o.mask!=null) S(.1,SM(CL(o.mask).getHex(),4),0,.06,.045,j.head,1.04,.8,.95);
+      if(o.pack!==false) B(.34,.4,.14,SM(0x4a4a30,4),0,.34,-.19,j.torso);
+      P.scale.setScalar(.88*(o.height?o.height/1.8:1));
+      j.hips.position.y=.95; P.j=j; return P;
+    };
+    var JN=['torso','head','armL','armR','elbL','elbR','legL','legR','kneeL','kneeR'];
+    K.pose=function(P,n,t,sp){
+      var j=P.j,s,c,r;
+      sp=sp||1;
+      JN.forEach(function(k){j[k].rotation.set(0,0,0)});
+      j.hips.rotation.set(0,0,0); j.hips.position.set(0,.95,0);
+      if(n==='walk'||n==='run'){
+        r=n==='run'; var w=(r?11:7)*sp,A=r?.9:.5,kn=r?1.2:.6;
+        s=Math.sin(t*w); c=Math.cos(t*w);
+        j.legL.rotation.x=-s*A; j.legR.rotation.x=s*A;
+        j.kneeL.rotation.x=Math.max(0,c)*kn; j.kneeR.rotation.x=Math.max(0,-c)*kn;
+        j.armL.rotation.x=s*A*.9; j.armR.rotation.x=-s*A*.9;
+        j.elbL.rotation.x=j.elbR.rotation.x=-(r?1.3:.3);
+        j.torso.rotation.x=r?.25:.06; j.torso.rotation.y=s*.12;
+        j.hips.position.y=.92+Math.abs(c)*(r?.09:.04); j.hips.rotation.z=c*.03; j.hips.position.x=s*.02;
+      }else if(n==='salute'){
+        j.armR.rotation.x=-2.4; j.elbR.rotation.x=-2; j.head.rotation.x=-.08; j.elbL.rotation.x=-.1;
+      }else if(n==='crouch'){
+        j.hips.position.y=.62; j.legL.rotation.x=j.legR.rotation.x=-1.3; j.kneeL.rotation.x=j.kneeR.rotation.x=2.1;
+        j.torso.rotation.x=.5; j.armL.rotation.x=j.armR.rotation.x=-.6;
+      }else if(n==='climb'){
+        s=Math.sin(t*5*sp);
+        j.armL.rotation.x=-2.5+s*.5; j.armR.rotation.x=-2.5-s*.5;
+        j.legL.rotation.x=-.5-s*.5; j.legR.rotation.x=-.5+s*.5;
+        j.kneeL.rotation.x=.8+s*.4; j.kneeR.rotation.x=.8-s*.4; j.torso.rotation.x=.35;
+      }else if(n==='sit'){
+        j.hips.position.y=.5; j.legL.rotation.x=j.legR.rotation.x=-1.5; j.kneeL.rotation.x=j.kneeR.rotation.x=1.5;
+        j.armL.rotation.x=j.armR.rotation.x=-.5; j.elbL.rotation.x=j.elbR.rotation.x=-.9;
+      }else if(n==='aim'){
+        j.armR.rotation.x=-1.45; j.elbR.rotation.x=-.25; j.armL.rotation.x=-1.3; j.armL.rotation.z=.55; j.elbL.rotation.x=-.5;
+        j.torso.rotation.y=-.15; j.legL.rotation.x=-.15; j.legR.rotation.x=.15;
+      }else{
+        s=Math.sin(t*1.6*sp);
+        j.torso.rotation.x=s*.015; j.armL.rotation.x=s*.03; j.armR.rotation.x=-s*.03;
+        j.elbL.rotation.x=j.elbR.rotation.x=-.15;
+        if(n==='point'){ j.armR.rotation.x=-1.55; j.elbR.rotation.x=0; }
+      }
+    };
+    K.emote=function(P,n,k){
+      var j=P.j,b=0,m=0,y=0;
+      k=(k==null)?1:k;
+      if(n==='angry'){b=.55;m=-.5;y=-.012}
+      else if(n==='happy'){b=-.15;m=.55;y=.02}
+      else if(n==='sad'){b=-.45;m=-.4}
+      j.bl.rotation.z=-b*k; j.br.rotation.z=b*k;
+      j.bl.position.y=j.br.position.y=j.bl.userData.y0+y*k;
+      j.ml.position.y=j.mr.position.y=.07+m*k*.022;
+    };
+    K.talk=function(P,a){P.j.jaw.rotation.x=a*.35};
+    K.speed=function(n,sp){var A=n==='run'?.9:.5,w=(n==='run'?11:7)*(sp||1);return +(.6366*.87*A*w*.88).toFixed(2)};
+    K.blend=function(P,a,b,k,t,sp){
+      var j=P.j,A={},B={};
+      function cap(o){JN.forEach(function(n){o[n]=j[n].rotation.toArray().slice(0,3)});o.hy=j.hips.position.y;o.hx=j.hips.position.x;o.hz=j.hips.rotation.z}
+      K.pose(P,a,t,sp); cap(A); K.pose(P,b,t,sp); cap(B);
+      JN.forEach(function(n){var u=A[n],v=B[n];j[n].rotation.set(u[0]+(v[0]-u[0])*k,u[1]+(v[1]-u[1])*k,u[2]+(v[2]-u[2])*k)});
+      j.hips.position.y=A.hy+(B.hy-A.hy)*k; j.hips.position.x=A.hx+(B.hx-A.hx)*k; j.hips.rotation.z=A.hz+(B.hz-A.hz)*k;
+    };
+    K.look=function(P,x,y,z,k){
+      var j=P.j; k=(k==null)?1:k; P.updateMatrixWorld(true);
+      var v=P.worldToLocal(new THREE.Vector3(x,y,z)),yaw=Math.atan2(v.x,v.z),pit=-Math.atan2(v.y-1.9,Math.hypot(v.x,v.z));
+      var cy=Math.max(-1.1,Math.min(1.1,yaw)),cp=Math.max(-.5,Math.min(.5,pit));
+      j.torso.rotation.y+=cy*.3*k; j.head.rotation.y+=cy*.6*k; j.head.rotation.x+=cp*.8*k;
+      var gx=Math.max(-1,Math.min(1,(yaw-cy*.9*k)*2)),gy=Math.max(-1,Math.min(1,-(pit-cp*.8*k)*2));
+      j.irisL.position.set(gx*.008,gy*.005,.01); j.irisR.position.set(gx*.008,gy*.005,.01);
+    };
+    K.life=function(P,t,seed){
+      var j=P.j; seed=seed||0;
+      var ph=((t+seed*1.7)%3.4)/3.4, b=ph<.045?Math.sin(ph/.045*Math.PI):0, br=Math.sin(t*1.5+seed);
+      j.eyeL.scale.y=j.eyeR.scale.y=Math.max(.08,1-b);
+      j.torso.scale.set(1+br*.008,1+br*.012,1+br*.01); j.torso.rotation.x+=br*.008;
+      j.head.rotation.y+=Math.sin(t*.4+seed)*.03; j.head.rotation.x+=Math.sin(t*.55+seed*2)*.015;
+    };
+    K.speak=function(P,t,amt){
+      var j=P.j; amt=(amt==null)?1:amt;
+      var syl=Math.abs(Math.sin(Math.PI*(t*5.3+.8*Math.sin(t*1.7))));
+      var gate=K.smooth(-.25,.25,Math.sin(t*.85+Math.sin(t*.37)*1.5))*amt;
+      var o=gate*(.2+.8*Math.pow(syl,1.3)), rd=Math.sin(t*2.3+1)*.5+.5;
+      var st=Math.pow(Math.max(0,Math.sin(t*1.9+.5)),3)*gate;
+      j.jaw.rotation.x=o*.32;
+      j.ml.position.x=-(.032-rd*o*.012); j.mr.position.x=.032-rd*o*.012;
+      j.head.rotation.x+=Math.sin(t*2.1)*.03*gate+o*.02; j.head.rotation.y+=Math.sin(t*.9)*.06*gate;
+      j.bl.position.y+=.007*st; j.br.position.y+=.007*st; j.torso.rotation.x+=.02*st;
+      j.armR.rotation.x+=-.9*st; j.elbR.rotation.x+=-.9*st;
+      var g2=Math.pow(Math.max(0,Math.sin(t*1.3+2)),3)*gate;
+      j.armL.rotation.x+=-.45*g2; j.elbL.rotation.x+=-.6*g2;
+    };
+    K.rifle=function(P){
+      var g=new THREE.Group(),dk=SM(0x1b1b1b,30),wd=SM(0x4a3a28,10);
+      B(.05,.09,.55,dk,0,0,.28,g); B(.03,.03,.35,dk,0,.015,.7,g); B(.05,.1,.22,wd,0,-.02,-.1,g); B(.04,.14,.05,dk,0,-.1,.3,g);
+      g.rotation.x=1.5708; g.position.set(0,-.3,0); P.j.elbR.add(g); P.gun=g; return g;
+    };
+    K.hold=function(P,prop,side,o){
+      o=o||{}; var rg=P.rig; if(!rg||!prop||!prop.userData.L) return;
+      P.updateMatrixWorld(true);
+      var hd=rg.S(side||'R','ha'),L=prop.userData.L,g=(o.grip==null?.3:o.grip),w=prop.children[0];
+      var dir=hd.position.clone().normalize().applyQuaternion(rg.Q0.get(hd).clone().invert());
+      prop.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir.multiplyScalar(o.flip?-1:1));
+      var ws=new THREE.Vector3(); hd.getWorldScale(ws); prop.scale.setScalar(1/ws.x);
+      w.position.copy(w.userData.p0); w.position.z-=(g-.5)*L*(o.flip?-1:1);
+      hd.add(prop);
+    };
+    K.light=function(m){
+      var P2={day:[0x6fa3dc,0xdbe8f2,1,0xfff2dd,1],dusk:[0x3b4a78,0xe9a46a,.7,0xffb070,.8],night:[0x070a14,0x111a2c,.25,0x8fa8ff,.35],overcast:[0x9aa4ad,0xc4cbd1,.95,0xdfe3e6,.5]}[m||'day']||[0x6fa3dc,0xdbe8f2,1,0xfff2dd,1];
+      K.sky(P2[0],P2[1]);
+      scene.add(new THREE.HemisphereLight(0xffffff,0x4a5360,P2[2]));
+      var d=new THREE.DirectionalLight(P2[3],P2[4]); d.position.set(-30,50,25); scene.add(d); return d;
+    };
+    K.sky=function(top,bot,near,far){
+      var c=document.createElement('canvas'); c.width=2; c.height=256;
+      var x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);
+      g.addColorStop(0,'#'+CL(top).getHexString()); g.addColorStop(1,'#'+CL(bot).getHexString());
+      x.fillStyle=g; x.fillRect(0,0,2,256);
+      scene.background=new THREE.CanvasTexture(c); scene.fog=new THREE.Fog(CL(bot).getHex(),near||30,far||220);
+    };
+    K.house=function(o){
+      o=o||{};
+      var w=o.w||6,d=o.d||5,h=o.h||3,G2=new THREE.Group(),wm=SM(o.wall||0xc9b79c,6),dk=SM(0x1b2530,40);
+      B(w,h,d,wm,0,h/2,0,G2);
+      var r=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.78,h*.45,4),SM(o.roof||0x7a3b2a,6)); r.rotation.y=.7854; r.position.y=h+h*.22; r.scale.set(w/Math.max(w,d),1,d/Math.max(w,d)); G2.add(r);
+      B(.9,1.8,.1,SM(0x4a321f,8),0,.9,d/2+.03,G2);
+      [-1,1].forEach(function(s){B(.9,.9,.1,dk,s*w*.3,h*.6,d/2+.03,G2); B(.9,.9,.1,dk,s*w*.3,h*.6,-d/2-.03,G2)});
+      return G2;
+    };
+    K.tree=function(o){
+      o=o||{};
+      var h=o.h||5,T2=new THREE.Group(),cr=new THREE.Group(),lf=SM(o.leaf||0x3f7a36,6),ph=(o.seed||0)*1.7;
+      T2.add(new THREE.Mesh(new THREE.CylinderGeometry(h*.05,h*.075,h*.55,8),SM(o.trunk||0x5a4130,5))).position;
+      T2.children[0].position.y=h*.27; cr.position.y=h*.5; T2.add(cr);
+      [[0,.25,0,.3],[.2,.12,.08,.22],[-.18,.18,-.1,.22],[.02,.42,.02,.2]].forEach(function(a){
+        var m=new THREE.Mesh(new THREE.IcosahedronGeometry(h*a[3],1),lf); m.position.set(a[0]*h,a[1]*h,a[2]*h); cr.add(m);
+      });
+      T2.userData={crown:cr,ph:ph}; return T2;
+    };
+    K.sway=function(T2,t,s){var u=T2.userData,a=(s==null?1:s);u.crown.rotation.z=Math.sin(t*1.3+u.ph)*.035*a; u.crown.rotation.x=Math.sin(t*1.1+u.ph*2)*.025*a};
+    K.grass=function(n,area,h,col){
+      n=n||2000; area=area||40; h=h||.5;
+      var p=new Float32Array(n*9),b=new Float32Array(n*9),i,k;
+      for(i=0;i<n;i++){
+        var x=(app.rand()-.5)*area,z=(app.rand()-.5)*area,a=app.rand()*3.14,bw=.04,hh=h*(.6+app.rand()*.7);
+        var v=[x-Math.cos(a)*bw,0,z-Math.sin(a)*bw, x+Math.cos(a)*bw,0,z+Math.sin(a)*bw, x,hh,z];
+        for(k=0;k<9;k++){p[i*9+k]=v[k];b[i*9+k]=v[k]}
+      }
+      var g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3)); g.computeVertexNormals();
+      var m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col||0x5f8f3f,side:THREE.DoubleSide})); m.frustumCulled=false; m.userData.b=b; return m;
+    };
+    K.grassAt=function(m,t,s){
+      var p=m.geometry.attributes.position,b=m.userData.b,n=b.length/9,a=(s==null?1:s),i;
+      for(i=0;i<n;i++){var j2=i*9+6;p.array[j2]=b[j2]+Math.sin(t*2+b[j2]*.7+b[j2+2]*.5)*.12*a; p.array[j2+2]=b[j2+2]+Math.cos(t*1.7+b[j2]*.4)*.06*a}
+      p.needsUpdate=true;
+    };
+    K.cinema=function(o){
+      o=o||{};
+      var u={uT:{value:0},uBar:{value:o.bars==null?.1:o.bars},uVig:{value:o.vignette==null?.55:o.vignette},uGr:{value:o.grain==null?.08:o.grain}};
+      var m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:u,transparent:true,depthTest:false,depthWrite:false,
+        vertexShader:'varying vec2 vUv;void main(){gl_Position=vec4(position.xy,0.,1.);vUv=position.xy*.5+.5;}',
+        fragmentShader:'uniform float uT,uBar,uVig,uGr;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}void main(){vec2 c=(vUv-.5)*vec2(1.,.8);float v=smoothstep(.3,.95,length(c))*uVig;float g=(h(vUv*vec2(1280.,720.)+uT)-.5)*uGr;float bar=step(vUv.y,uBar)+step(1.-uBar,vUv.y);float k=clamp(v+bar,0.,1.);gl_FragColor=vec4(mix(vec3(.5+g*2.),vec3(0.),k),clamp(abs(g)*1.6+k,0.,1.));}'}));
+      m.frustumCulled=false; m.renderOrder=999; scene.add(m);
+      app.onUpdate(function(t){u.uT.value=t%7.3});
+      return m;
+    };
+    K.cloth=function(w,h,col,fix){
+      var g=new THREE.PlaneGeometry(w,h,8,8),m=new THREE.Mesh(g,M(col||0xcc3322));
+      g.userData={w:w,h:h,fix:fix||'x',b:g.attributes.position.array.slice()};
+      return m;
+    };
+    K.wind=function(m,t,str){
+      var g=m.geometry,u=g.userData,p=g.attributes.position,b=u.b,sg=u.fix==='y'?-1:1;
+      for(var i=0;i<p.count;i++){
+        var x=b[i*3],y=b[i*3+1],f=u.fix==='y'?(u.h/2-y)/u.h:(x+u.w/2)/u.w;
+        p.setZ(i,sg*(Math.sin(t*3.2+x*5+y*3)*.6+.5)*str*f);
+      }
+      p.needsUpdate=true; g.computeVertexNormals();
+    };
+    K.cape=function(P,c){
+      var m=K.cloth(.5,.8,c||0x7a1f1f,'y'); m.position.set(0,.22,-.16);
+      P.j.torso.add(m); P.cape=m; return m;
+    };
+    K.mountains=function(o){
+      o=o||{};
+      var S=o.size||300,N=o.seg||90,A=o.height||30;
+      function h(x,z){
+        var r=Math.min(1,Math.sqrt(x*x+z*z)/(S*.45));
+        var v=Math.sin(x*.045+1.3)*Math.cos(z*.05)+.5*Math.sin(x*.11+z*.09)+.25*Math.sin(x*.23-z*.21)+.7;
+        return Math.max(0,v)*A*(.25+r*.75)/1.6;
+      }
+      var g=new THREE.PlaneGeometry(S,S,N,N); g.rotateX(-Math.PI/2);
+      var p=g.attributes.position,c=[],a=new THREE.Color(0x6b6a66),b=new THREE.Color(0xf4f7fa),q=new THREE.Color();
+      for(var i=0;i<p.count;i++){
+        var y=h(p.getX(i),p.getZ(i)); p.setY(i,y);
+        q.copy(a).lerp(b,Math.min(1,Math.max(0,(y/A-.45)*3))); c.push(q.r,q.g,q.b);
+      }
+      g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); g.computeVertexNormals();
+      var m=new THREE.Mesh(g,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true}));
+      m.userData.h=h; return m;
+    };
+    K.snow=function(n,A,H){
+      var g=new THREE.BufferGeometry(),a=new Float32Array(n*3);
+      for(var i=0;i<n*3;i+=3){a[i]=(app.rand()-.5)*A;a[i+1]=app.rand()*H;a[i+2]=(app.rand()-.5)*A}
+      g.setAttribute('position',new THREE.BufferAttribute(a.slice(),3));
+      var p=new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:.25,transparent:true,opacity:.85}));
+      p.frustumCulled=false; p.userData={b:a,H:H}; return p;
+    };
+    K.snowAt=function(p,t,sp,cx,cy,cz){
+      var u=p.userData,b=u.b,H=u.H,pos=p.geometry.attributes.position;
+      for(var i=0;i<b.length;i+=3){
+        pos.array[i]=cx+b[i]+Math.sin(t*.7+i)*.6;
+        pos.array[i+1]=cy+(((b[i+1]-t*sp)%H)+H)%H;
+        pos.array[i+2]=cz+b[i+2];
+      }
+      pos.needsUpdate=true;
+    };
+    return K;
+  }
+  app.kit=makeKit();
+
+  /* ===== तैयार मॉडल (FBX / GLB): जोड़ना, पढ़ना, एक्टिंग से जोड़ना ===== */
+  var MDB=null, models={}, modelsReady=false, rigs=[], extrasOk=false;
+  function mdbOp(m,k,v){
+    return new Promise(function(res,rej){
+      if(MDB) return res(MDB);
+      var q=indexedDB.open('modo3d_models',1);
+      q.onupgradeneeded=function(){q.result.createObjectStore('m')};
+      q.onsuccess=function(){MDB=q.result;res(MDB)}; q.onerror=function(){rej(q.error)};
+    }).then(function(d){
+      return new Promise(function(res,rej){
+        var s=d.transaction('m',(m==='get'||m==='keys')?'readonly':'readwrite').objectStore('m');
+        var r=m==='get'?s.get(k):(m==='put'?s.put(v,k):(m==='del'?s.delete(k):s.getAllKeys()));
+        r.onsuccess=function(){res(r.result)}; r.onerror=function(){rej(r.error)};
+      });
+    });
+  }
+  function loadExtra(list,cb){
+    var n=0;
+    (function next(){
+      if(n>=list.length){cb();return}
+      var urls=list[n++],u=0;
+      (function tryU(){
+        if(u>=urls.length){next();return}
+        var s=document.createElement('script'); s.src=urls[u++];
+        s.onload=next; s.onerror=function(){s.remove();tryU()};
+        document.head.appendChild(s);
+      })();
+    })();
+  }
+  var CDN='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
+  function initModels(){
+    loadExtra([['fflate.min.js',CDN+'libs/fflate.min.js'],['inflate.min.js',CDN+'libs/inflate.min.js'],
+      ['FBXLoader.js',CDN+'loaders/FBXLoader.js'],['TGALoader.js',CDN+'loaders/TGALoader.js'],
+      ['GLTFLoader.js',CDN+'loaders/GLTFLoader.js'],['SkeletonUtils.js',CDN+'utils/SkeletonUtils.js']],function(){
+      extrasOk=!!(THREE.FBXLoader&&THREE.SkeletonUtils);
+      mdbOp('keys').then(function(keys){
+        var p=Promise.resolve();
+        (keys||[]).forEach(function(k){
+          p=p.then(function(){return mdbOp('get',k).then(function(rec){
+            return parseModel(k,rec).catch(function(e){models[k]={err:String(e&&e.message||e)}});
+          })});
+        });
+        return p;
+      }).catch(function(){}).then(function(){modelsReady=true;listModels()});
+    });
+  }
+  function fixMat(m,urls,mgr){
+    if(!m) return;
+    if(m.shininess!==undefined) m.shininess=Math.min(m.shininess,18);
+    if(m.specular) m.specular.multiplyScalar(.35);
+    var nm=(m.name||'').toLowerCase();
+    if(/hair|lash/.test(nm)){
+      m.transparent=true; m.alphaTest=.5; m.side=THREE.DoubleSide;
+      if(!m.alphaMap) Object.keys(urls).forEach(function(f){
+        if(f.indexOf(nm+'_alpha')===0){
+          var L=/\.tga$/.test(f)&&THREE.TGALoader?new THREE.TGALoader(mgr):new THREE.TextureLoader(mgr);
+          L.load(urls[f],function(t){m.alphaMap=t;m.needsUpdate=true});
+        }
+      });
+    }
+  }
+  function parseModel(name,rec){
+    return new Promise(function(res,rej){
+      if(!extrasOk) return rej(new Error('मॉडल लोडर (FBXLoader) नहीं आया'));
+      var urls={},main=null,miss=[],mgr=new THREE.LoadingManager();
+      rec.files.forEach(function(f){var n=f.name.toLowerCase();urls[n]=URL.createObjectURL(f.blob);if(/\.(fbx|glb|gltf)$/.test(n))main=n});
+      if(!main) return rej(new Error('इसमें कोई .fbx या .glb फ़ाइल नहीं है'));
+      mgr.setURLModifier(function(u){var b=decodeURIComponent(u.split('?')[0].split(/[\\\/]/).pop()).toLowerCase();return urls[b]||u});
+      mgr.onError=function(u){if(!/^blob:/.test(u)){var b=u.split(/[\\\/]/).pop();if(miss.indexOf(b)<0)miss.push(b)}};
+      if(THREE.TGALoader) mgr.addHandler(/\.tga$/i,new THREE.TGALoader(mgr));
+      var isF=/\.fbx$/.test(main), L=isF?new THREE.FBXLoader(mgr):new THREE.GLTFLoader(mgr);
+      if(isF) L.setResourcePath('res/');
+      L.load(urls[main],function(o){
+        var obj=isF?o:o.scene,bones=0;
+        obj.traverse(function(c){if(c.isBone)bones++});
+        obj.traverse(function(c){
+          if(!c.isMesh) return;
+          c.frustumCulled=false;
+          [].concat(c.material).forEach(function(m){
+            fixMat(m,urls,mgr);
+            if(bones<10&&m&&m.color&&!m.map) m.color.set(0x2a2a2a);
+          });
+        });
+        models[name]={obj:obj,rigged:bones>=10,bones:bones,jaw:!!obj.getObjectByName('jaw'),miss:miss};
+        res();
+      },undefined,function(e){rej(e)});
+    });
+  }
+  function listModels(){
+    var ks=Object.keys(models),t=ks.map(function(k){
+      var m=models[k];
+      if(m.err) return '• '+k+' ✖ '+m.err;
+      return '• '+k+(m.rigged?' (इंसान, हड्डियाँ '+m.bones+', होंठ/जबड़ा: '+(m.jaw?'हाँ':'नहीं')+')':' (सामान)')+
+        (m.miss.length?'\n   ⚠ टेक्सचर नहीं मिले: '+m.miss.slice(0,4).join(', ')+(m.miss.length>4?' …':'')+' (👤 से वही नाम डालकर जोड़ो)':'');
+    });
+    $('mdlList').textContent=ks.length?t.join('\n'):'कोई मॉडल नहीं जुड़ा है';
+  }
+  function modelRules(){
+    var ks=Object.keys(models).filter(function(k){return !models[k].err});
+    return '\n\nAVAILABLE MODELS (use with app.model): '+(ks.length?ks.map(function(k){return k+(models[k].rigged?' (person)':' (prop)')}).join(', '):'none yet');
+  }
+  var BN={pelvis:['pelvis','mixamorigHips'],s1:['spine_01','mixamorigSpine'],s2:['spine_02','mixamorigSpine1'],s3:['spine_03','mixamorigSpine2'],
+    neck:['neck_01','mixamorigNeck'],head:['head','mixamorigHead'],
+    uaL:['upperarm_l','mixamorigLeftArm'],uaR:['upperarm_r','mixamorigRightArm'],laL:['lowerarm_l','mixamorigLeftForeArm'],laR:['lowerarm_r','mixamorigRightForeArm'],
+    haL:['hand_l','mixamorigLeftHand'],haR:['hand_r','mixamorigRightHand'],thL:['thigh_l','mixamorigLeftUpLeg'],thR:['thigh_r','mixamorigRightUpLeg'],
+    caL:['calf_l','mixamorigLeftLeg'],caR:['calf_r','mixamorigRightLeg'],foL:['foot_l','mixamorigLeftFoot'],foR:['foot_r','mixamorigRightFoot'],
+    baL:['ball_l','mixamorigLeftToeBase'],jaw:['jaw'],eyL:['eye_l'],eyR:['eye_r'],brL:['eyebrow_l'],brR:['eyebrow_r'],
+    lcL:['lip_up_2_l'],lcR:['lip_up_2_r'],luL:['lip_up_1_l'],luR:['lip_up_1_r'],ldL:['lip_under_l'],ldR:['lip_under_r']};
+  function wpos(b){b.updateWorldMatrix(true,false);return new THREE.Vector3().setFromMatrixPosition(b.matrixWorld)}
+  function makeRig(src,o){
+    o=o||{};
+    var obj=THREE.SkeletonUtils.clone(src),P=new THREE.Group(),fix=new THREE.Group(),B={},k,i,V=THREE.Vector3,Q=THREE.Quaternion;
+    P.add(fix); fix.add(obj); P.scale.setScalar(.88);
+    for(k in BN){ for(i=0;i<BN[k].length&&!B[k];i++) B[k]=obj.getObjectByName(BN[k][i]); }
+    if(!B.pelvis||!B.head||!B.uaL||!B.uaR||!B.thL||!B.thR) throw new Error('इस मॉडल में इंसान की ज़रूरी हड्डियाँ नहीं मिलीं');
+    if(o.tint!=null||o.hair!=null) obj.traverse(function(c){
+      if(!c.isMesh) return;
+      c.material=[].concat(c.material).map(function(m){
+        m=m.clone(); var nm=(m.name||'').toLowerCase();
+        if(o.hair!=null&&/hair/.test(nm)) m.color.set(o.hair);
+        else if(o.tint!=null&&/^(body|cloth|uniform)/.test(nm)&&!/skin/.test(nm)) m.color.multiply(new THREE.Color(o.tint));
+        return m;
+      });
+      if(c.material.length===1) c.material=c.material[0];
+    });
+    /* सीधा खड़ा करना, चेहरा +z की तरफ़, कद ठीक करना, पैर ज़मीन पर */
+    P.updateMatrixWorld(true);
+    var d=wpos(B.head).sub(wpos(B.foL)),ax=Math.abs;
+    if(ax(d.z)>ax(d.y)&&ax(d.z)>ax(d.x)) fix.quaternion.setFromAxisAngle(new V(1,0,0),d.z>0?-Math.PI/2:Math.PI/2);
+    else if(ax(d.x)>ax(d.y)) fix.quaternion.setFromAxisAngle(new V(0,0,1),d.x>0?Math.PI/2:-Math.PI/2);
+    else if(d.y<0) fix.quaternion.setFromAxisAngle(new V(1,0,0),Math.PI);
+    P.updateMatrixWorld(true);
+    if(B.baL){ var f=wpos(B.baL).sub(wpos(B.foL)); if(Math.hypot(f.x,f.z)>1e-5) fix.quaternion.premultiply(new Q().setFromAxisAngle(new V(0,1,0),-Math.atan2(f.x,f.z))); }
+    P.updateMatrixWorld(true);
+    var bb=new THREE.Box3().setFromObject(fix),s=(o.height||1.7)/Math.max(1e-6,bb.max.y-bb.min.y);
+    fix.scale.setScalar(s); P.updateMatrixWorld(true); bb.setFromObject(fix);
+    var pw=wpos(B.pelvis); fix.position.set(-pw.x/.88,-bb.min.y/.88,-pw.z/.88); P.updateMatrixWorld(true);
+    /* आराम की स्थिति याद रखना */
+    var all=[],W0=new Map(),Q0=new Map(),P0=new Map(),PW0=new Map();
+    obj.traverse(function(c){if(c.isBone)all.push(c)});
+    all.forEach(function(b){
+      var q=new Q(); b.getWorldQuaternion(q); W0.set(b,q); Q0.set(b,b.quaternion.clone()); P0.set(b,b.position.clone());
+      if(!(b.parent&&b.parent.isBone)){var pq=new Q(); b.parent.getWorldQuaternion(pq); PW0.set(b,pq);}
+    });
+    /* हाथ-पैर सीधे नीचे लटकाने वाली बुनियादी स्थिति (T/A-pose हटाना) */
+    var down=new V(0,-1,0),BASE=new Map(),QI=new Q();
+    function bq(a,c,acc){return new Q().setFromUnitVectors(wpos(c).sub(wpos(a)).normalize().applyQuaternion(acc),down)}
+    ['L','R'].forEach(function(sd){
+      var ua=B['ua'+sd],la=B['la'+sd],ha=B['ha'+sd],th=B['th'+sd],ca=B['ca'+sd],fo=B['fo'+sd],bu,bt;
+      if(ua&&la&&ha){ bu=bq(ua,la,QI); BASE.set(ua,bu); BASE.set(la,bq(la,ha,bu)); }
+      if(th&&ca&&fo){ bt=bq(th,ca,QI); BASE.set(th,bt); BASE.set(ca,bq(ca,fo,bt)); }
+    });
+    var negL=wpos(B.uaL).x<wpos(B.uaR).x;
+    function S(my,key){return B[key+(((my==='L')===negL)?'L':'R')]}
+    /* एक्टिंग वाले नकली जोड़ (kit.pose, emote, speak वग़ैरह इन्हीं को हिलाते हैं) */
+    var J={}; ['hips','torso','head','armL','armR','elbL','elbR','legL','legR','kneeL','kneeR','jaw','bl','br','ml','mr','eyeL','eyeR','irisL','irisR'].forEach(function(n){J[n]=new THREE.Object3D()});
+    J.hips.position.set(0,.95,0); J.bl.position.set(-.04,.2,0); J.br.position.set(.04,.2,0); J.bl.userData.y0=J.br.userData.y0=.2;
+    J.ml.position.set(-.032,.07,0); J.mr.position.set(.032,.07,0);
+    P.j=J; P.rig={B:B,S:S,Q0:Q0};
+    var KF=new Set([B.foL,B.foR]),fs=fix.scale.x;
+    function qe(n,kk){var q=new Q().setFromEuler(J[n].rotation);return kk==null?q:new Q().slerp(q,kk)}
+    P.sync=function(){
+      var D=new Map(),T=new Map(),DS=new Map(),WQ=new Map();
+      function m(b,q,base){if(!b)return;if(base)q.multiply(base);D.set(b,q)}
+      ['L','R'].forEach(function(my){
+        var ua=S(my,'ua'),la=S(my,'la'),th=S(my,'th'),ca=S(my,'ca');
+        m(ua,qe('arm'+my),BASE.get(ua)); m(la,qe('elb'+my),BASE.get(la)); m(th,qe('leg'+my),BASE.get(th)); m(ca,qe('knee'+my),BASE.get(ca));
+      });
+      m(B.pelvis,qe('hips')); m(B.s1,qe('torso',1/3)); m(B.s2,qe('torso',1/3)); m(B.s3,qe('torso',1/3));
+      m(B.neck,qe('head',.3)); m(B.head,qe('head',.7)); m(B.jaw,qe('jaw'));
+      var eq=new Q().setFromEuler(new THREE.Euler(-J.irisL.position.y/.005*.3,J.irisL.position.x/.008*.35,0));
+      m(B.eyL,eq.clone()); m(B.eyR,eq.clone());
+      if(B.pelvis) T.set(B.pelvis,new V(J.hips.position.x,J.hips.position.y-.95,0));
+      ['bl','br'].forEach(function(n,ix){
+        var b=S(ix?'R':'L','br'); if(!b) return;
+        m(b,new Q().setFromEuler(new THREE.Euler(0,0,J[n].rotation.z*.6)));
+        T.set(b,new V(0,J[n].position.y-.2,0));
+      });
+      ['ml','mr'].forEach(function(n,ix){
+        var dx=J[n].position.x-(ix?.032:-.032),dy=J[n].position.y-.07;
+        [['lc',1],['lu',.5],['ld',.5]].forEach(function(a){var b=S(ix?'R':'L',a[0]); if(b) T.set(b,new V(dx*a[1],dy*a[1],0))});
+      });
+      all.forEach(function(b){
+        var pb=(b.parent&&b.parent.isBone)?b.parent:null,dp=pb?DS.get(pb):QI,d=D.get(b);
+        var ds=KF.has(b)?new Q():(d?d.clone().multiply(dp):dp.clone());
+        DS.set(b,ds);
+        var wq=ds.clone().multiply(W0.get(b)); WQ.set(b,wq);
+        var pq=(pb?WQ.get(pb):PW0.get(b)).clone().invert();
+        b.quaternion.copy(pq).multiply(wq);
+        var t=T.get(b);
+        if(t) b.position.copy(t).applyQuaternion(pq).divideScalar(fs).add(P0.get(b)); else b.position.copy(P0.get(b));
+      });
+    };
+    rigs.push(P);
+    return P;
+  }
+  function makeProp(src,o){
+    o=o||{};
+    var obj=src.clone(),g=new THREE.Group(),w=new THREE.Group();
+    g.add(w); w.add(obj);
+    var sz=new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+    var ax=(sz.x>=sz.y&&sz.x>=sz.z)?0:(sz.y>=sz.z?1:2),L=[sz.x,sz.y,sz.z][ax];
+    if(ax===0) w.rotation.y=-Math.PI/2; else if(ax===1) w.rotation.x=Math.PI/2;
+    g.updateMatrixWorld(true);
+    var c=new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3()),s=(o.length||1)/L;
+    w.scale.setScalar(s); w.position.copy(c).multiplyScalar(-s);
+    g.userData.L=o.length||1; w.userData.p0=w.position.clone();
+    return g;
+  }
+  app.model=function(name,o){
+    var r=models[name];
+    if(!r||r.err) throw new Error('मॉडल "'+name+'" नहीं मिला। 👤 मॉडल जोड़ो से जोड़ो। जुड़े हुए: '+Object.keys(models).join(', '));
+    return r.rigged?makeRig(r.obj,o):makeProp(r.obj,o);
+  };
+  function syncRigs(){for(var i=0;i<rigs.length;i++) rigs[i].sync()}
+  $('btnModel').onclick=function(){
+    if(!extrasOk){ toast('मॉडल लोडर नहीं आया। पहली बार इंटरनेट चालू रखकर ऐप खोलो'); return; }
+    $('mdlFile').value=''; $('mdlFile').click();
+  };
+  $('mdlFile').onchange=async function(){
+    var fl=[].slice.call(this.files); if(!fl.length) return;
+    var mf=fl.filter(function(f){return /\.(fbx|glb|gltf)$/i.test(f.name)})[0],ks=Object.keys(models);
+    var def=mf?mf.name.replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9_]/g,'_'):(ks.length?ks[ks.length-1]:'');
+    var name=prompt('इस मॉडल का नाम लिखो (अंग्रेज़ी अक्षर/अंक, जैसे soldier1)',def);
+    if(!name) return;
+    name=name.replace(/[^A-Za-z0-9_]/g,'_');
+    try{
+      var rec=(await mdbOp('get',name))||{files:[]};
+      fl.forEach(function(f){
+        var n=f.name.toLowerCase();
+        rec.files=rec.files.filter(function(x){return x.name.toLowerCase()!==n});
+        rec.files.push({name:f.name,blob:f});
+      });
+      await mdbOp('put',name,rec);
+      $('status').textContent='मॉडल पढ़ रहा हूँ…';
+      await parseModel(name,rec);
+      listModels(); toast('मॉडल "'+name+'" जुड़ गया');
+    }catch(e){ models[name]={err:String(e&&e.message||e)}; listModels(); showError('मॉडल नहीं जुड़ा',e); }
+    $('status').textContent='तैयार';
+  };
+  $('btnModelDel').onclick=function(){
+    var name=prompt('किस मॉडल को हटाना है? नाम लिखो:\n'+Object.keys(models).join(', '));
+    if(!name||!models[name]) return;
+    if(!confirm('"'+name+'" मॉडल हटा दूँ?')) return;
+    mdbOp('del',name).then(function(){delete models[name];listModels()});
+  };
+  var mode='idle';          // idle | rec | final
+  var t0=0, curT=0, lastT=0, lastCap=0;
+  var recorder=null, chunks=[], stream=null, recTrack=null, recCancelled=false, recInterrupted=false, wl=null;
+  var lastUrl=null, lastName='', lastBlob=null, hasVideo=false, sceneBlack=false;
+
+  function clampDur(v){ v=parseFloat(v); if(!(v>0)) v=10; return Math.min(900,Math.max(1,v)); }
+  function dims(){
+    var p=$('aspect').value.split(':'), aw=+p[0], ah=+p[1], q=+$('quality').value, w, h;
+    if(aw>=ah){ h=q; w=Math.round(q*aw/ah/2)*2; } else { w=q; h=Math.round(q*ah/aw/2)*2; }
+    return [w,h];
+  }
+  function applySize(){
+    var d=dims(), w=d[0], h=d[1];
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h; camera.updateProjectionMatrix();
+    stage.style.setProperty('--r',(w/h).toFixed(4));
+    app.W=w; app.H=h;
+  }
+  function resetScene(){
+    for(var i=scene.children.length-1;i>=0;i--){
+      var o=scene.children[i]; scene.remove(o);
+      o.traverse(function(n){
+        if(n.geometry&&n.geometry.dispose) n.geometry.dispose();
+        if(n.material){
+          (Array.isArray(n.material)?n.material:[n.material]).forEach(function(m){
+            for(var k in m){ if(m[k]&&m[k].isTexture) m[k].dispose(); }
+            if(m.dispose) m.dispose();
+          });
+        }
+      });
+    }
+    scene.background=null; scene.fog=null; scene.environment=null; scene.overrideMaterial=null;
+    renderer.setClearColor(0x05080f,1);
+    renderer.toneMapping=THREE.NoToneMapping;
+    renderer.shadowMap.enabled=false;
+    camera.fov=50; camera.near=0.1; camera.far=1000;
+    camera.up.set(0,1,0);
+    camera.position.set(0,5,20); camera.rotation.set(0,0,0);
+    camera.lookAt(0,0,0);
+    camera.aspect=app.W/app.H; camera.updateProjectionMatrix();
+    updaters=[]; seed=12345; rigs=[];
+  }
+
+  /* कोड चलाना (सिर्फ़ 🎬 वीडियो बनाओ दबाने पर) */
+  function runCode(){
+    hideError();
+    if(!modelsReady){ toast('मॉडल लोड हो रहे हैं, 2-3 सेकंड रुककर फिर दबाओ'); return false; }
+    var src=$('code').value;
+    if(!src.trim()){ showError('कोड खाली है','पहले AI का लिखा कोड चिपकाओ, या "🌊 नमूना" दबाओ।'); return false; }
+    store.set('modo3d_code',src);
+    resetScene();
+    app.duration=10; app.fps=25; lastT=0;
+    try{
+      var fn=new Function('THREE','scene','camera','renderer','app',src);
+      fn(THREE,scene,camera,renderer,app);
+    }catch(e){
+      showError('कोड में गलती है',e);
+      return false;
+    }
+    app.duration=clampDur(app.duration);
+    $('dur').value=Math.round(app.duration*10)/10;
+    camera.updateProjectionMatrix();
+    return true;
+  }
+
+  function captureFrame(){
+    rctx.drawImage(canvas,0,0,rec2d.width,rec2d.height);
+    if(recTrack&&typeof recTrack.requestFrame==='function') recTrack.requestFrame();
+  }
+
+  function draw(t){
+    curT=t;
+    try{
+      var dt=Math.max(0,t-lastT); lastT=t;
+      for(var i=0;i<updaters.length;i++) updaters[i](t,dt);
+      syncRigs();
+      renderer.render(scene,camera);
+      if(mode==='rec') captureFrame();
+      stage.classList.add('filled');
+    }catch(e){
+      var wasRec=(mode==='rec');
+      mode='idle';
+      if(wasRec) abortRecording();
+      showError('चलते समय गलती आई',e);
+      setButtons();
+      return;
+    }
+    $('time').textContent=t.toFixed(1)+' / '+(Math.round(app.duration*10)/10)+' सेकंड';
+    $('barfill').style.width=Math.min(100,(t/app.duration)*100)+'%';
+  }
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    if(mode!=='rec') return;
+    if(now-lastCap<30) return;            // लगभग 30 फ़्रेम प्रति सेकंड
+    lastCap=now;
+    var t=Math.max(0,(now-t0)/1000);
+    if(t>=app.duration){ finishRecording(); return; }
+    draw(t);
+  }
+  requestAnimationFrame(frame);
+
+  /* बटन की हालत */
+  function setButtons(){
+    var rec=(mode==='rec'||mode==='final');
+    stage.classList.toggle('recording',rec);
+    $('btnRun').textContent=rec?'✖ रद्द करो':'▶ चलाओ';
+    $('btnRec').disabled=rec; $('btnFinal').disabled=rec; $('btnResume').disabled=rec;
+    ['aspect','quality'].forEach(function(id){$(id).disabled=rec});
+    if(rec) $('status').textContent='वीडियो बन रहा है… ऐप से बाहर मत जाओ, स्क्रीन चालू रखो';
+  }
+
+  /* ▶ चलाओ: सिर्फ़ बना हुआ वीडियो नीचे वाले प्लेयर में चलाता है। वीडियो बने बिना कुछ नहीं चलता। */
+  function playMade(){
+    if(mode==='rec'){ cancelRecording(); return; }
+    if(mode==='final'){ stopFinal=true; $('status').textContent='रोक रहा हूँ…'; return; }
+    if(!hasVideo){
+      $('status').textContent='पहले 🎬 वीडियो बनाओ, फिर ▶ चलाओ';
+      toast('पहले 🎬 वीडियो बनाओ');
+      var b=$('btnRec'); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse');
+      return;
+    }
+    var v=$('vid');
+    try{ $('result').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+    try{ v.currentTime=0; }catch(e){}
+    var p=v.play(); if(p&&p.catch) p.catch(function(){ toast('प्लेयर में ▶ दबाओ'); });
+  }
+
+  /* नया कोड आने पर पुराना वीडियो हट जाता है, ताकि ▶ चलाओ पुराना वीडियो न चलाए */
+  function invalidateVideo(){
+    if(!hasVideo&&!lastUrl) return;
+    hasVideo=false;
+    var v=$('vid'); try{ v.pause(); }catch(e){}
+    v.removeAttribute('src'); try{ v.load(); }catch(e){}
+    if(lastUrl){ try{URL.revokeObjectURL(lastUrl)}catch(e){} lastUrl=null; }
+    lastBlob=null;
+    $('result').classList.remove('show');
+    $('barfill').style.width='0';
+    $('status').textContent='नया कोड। अब 🎬 वीडियो बनाओ दबाओ';
+  }
+
+  /* ---------- वीडियो रिकॉर्डिंग ---------- */
+  function pickMime(){
+    if(!window.MediaRecorder||!MediaRecorder.isTypeSupported) return '';
+    var c=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4',
+           'video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+    for(var i=0;i<c.length;i++){ try{ if(MediaRecorder.isTypeSupported(c[i])) return c[i]; }catch(e){} }
+    return '';
+  }
+  function lockScreen(){
+    try{ if('wakeLock' in navigator){ navigator.wakeLock.request('screen').then(function(l){wl=l},function(){}); } }catch(e){}
+  }
+  function unlockScreen(){ try{ if(wl) wl.release(); }catch(e){} wl=null; }
+
+  function startRecording(){
+    if(recorder||mode==='rec') return;
+    if(!window.MediaRecorder||!rec2d.captureStream){
+      showError('इस फोन में वीडियो रिकॉर्डिंग नहीं है','फोन का WebView/Chrome अपडेट करो।'); return;
+    }
+    if(!runCode()) return;
+    invalidateVideo();
+    rec2d.width=canvas.width; rec2d.height=canvas.height;
+    rctx.fillStyle='#000'; rctx.fillRect(0,0,rec2d.width,rec2d.height);
+    var mime=pickMime();
+    var bits=(canvas.height>=1080||canvas.width>=1080)?12000000:8000000;
+    try{
+      var s=rec2d.captureStream(0), tr=s.getVideoTracks()[0];
+      if(tr&&typeof tr.requestFrame==='function'){ stream=s; recTrack=tr; }
+      else{
+        try{ s.getTracks().forEach(function(x){x.stop()}); }catch(e){}
+        stream=rec2d.captureStream(30); recTrack=null;
+      }
+      var opt={videoBitsPerSecond:bits}; if(mime) opt.mimeType=mime;
+      recorder=new MediaRecorder(stream,opt);
+    }catch(e){
+      recorder=null; showError('रिकॉर्डिंग शुरू नहीं हुई',e); return;
+    }
+    chunks=[]; recCancelled=false; recInterrupted=false; sceneBlack=false;
+    recorder.ondataavailable=function(e){ if(e.data&&e.data.size) chunks.push(e.data); };
+    recorder.onstop=onRecStop;
+    lockScreen();
+    try{ recorder.start(250); }catch(e){ recorder=null; unlockScreen(); showError('रिकॉर्डिंग शुरू नहीं हुई',e); return; }
+    lastT=0; t0=performance.now(); lastCap=t0; mode='rec';
+    setButtons();
+    draw(0);
+  }
+
+  /* कॉपी किए हुए फ़्रेम में कुछ रंग है या पूरा काला? */
+  function frameIsBlack(){
+    try{
+      var w=rec2d.width, h=rec2d.height, data=rctx.getImageData(0,0,w,h).data, mx=0;
+      for(var y=0;y<h;y+=9){ for(var x=0;x<w;x+=9){ var i=(y*w+x)*4; var m=Math.max(data[i],data[i+1],data[i+2]); if(m>mx) mx=m; } }
+      return mx<8;
+    }catch(e){ return false; }
+  }
+  function finishRecording(){
+    draw(app.duration);
+    sceneBlack=frameIsBlack();
+    mode='idle';
+    $('status').textContent='वीडियो सेव हो रहा है…';
+    setTimeout(function(){
+      try{ if(recorder&&recorder.state!=='inactive') recorder.stop(); }catch(e){}
+    },300);
+  }
+  function cancelRecording(){
+    recCancelled=true; mode='idle';
+    try{ if(recorder&&recorder.state!=='inactive') recorder.stop(); }catch(e){}
+  }
+  function abortRecording(){
+    recCancelled=true;
+    try{ if(recorder&&recorder.state!=='inactive') recorder.stop(); }catch(e){}
+  }
+  function cleanupRec(){
+    unlockScreen();
+    try{ if(stream) stream.getTracks().forEach(function(t){t.stop()}); }catch(e){}
+    stream=null; recTrack=null; recorder=null; chunks=[];
+  }
+  function onRecStop(){
+    var type=(recorder&&recorder.mimeType)||'video/webm';
+    var parts=chunks.slice();
+    var cancelled=recCancelled, interrupted=recInterrupted, black=sceneBlack;
+    cleanupRec();
+    mode='idle'; setButtons();
+    if(cancelled){ if(!errBox.classList.contains('show')) $('status').textContent='रद्द किया'; return; }
+    var blob=new Blob(parts,{type:type});
+    if(blob.size<1500){
+      showError('वीडियो खाली बना','दोबारा कोशिश करो। रिकॉर्ड के समय ऐप से बाहर मत जाओ।'); return;
+    }
+    var ext=/mp4/i.test(type)?'mp4':'webm';
+    var d=new Date(), pad=function(n){return (n<10?'0':'')+n};
+    lastName='modo3d-'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+'.'+ext;
+    if(lastUrl) try{URL.revokeObjectURL(lastUrl)}catch(e){}
+    lastBlob=blob; lastUrl=URL.createObjectURL(blob); hasVideo=true;
+    var v=$('vid'); v.src=lastUrl; v.load();
+    var mb=(blob.size/1048576).toFixed(1);
+    var note='फ़ाइल: '+lastName+' ('+mb+' MB)';
+    if(ext==='webm') note+='\nये WEBM फ़ाइल है। कई AI वीडियो टूल सिर्फ़ MP4 माँगते हैं। अगर आपका टूल इसे न ले, तो बताना, अगले अपडेट में MP4 बनाने का तरीका जोड़ेंगे।';
+    if(interrupted) note+='\n⚠ रिकॉर्ड के बीच में आप ऐप से बाहर गए थे, इसलिए वीडियो में रुकावट हो सकती है। दोबारा बनाना ठीक रहेगा।';
+    var rn=$('resNote'); rn.textContent=note; rn.style.whiteSpace='pre-line';
+    rn.className='note'+(interrupted?' warn':'');
+    $('result').classList.add('show');
+    $('status').textContent='वीडियो तैयार ✅ देखने के लिए ▶ चलाओ दबाओ';
+    if(black){
+      showError('वीडियो पूरा काला बना','3D सीन में कुछ दिख ही नहीं रहा। आम वजह: रोशनी (light) नहीं लगी, या कैमरा गलत जगह देख रहा है। नीचे का बटन दबाकर AI को भेज दो, वो कोड ठीक कर देगा।');
+      lastErrorText='The video from my Three.js code is completely black: nothing is visible. Check that lights are added to the scene, scene.background is set, the camera position and camera.lookAt() point at the objects, and the materials have colors. Then send the COMPLETE corrected code again in one code block, following the same rules as before.';
+    }
+    download();
+    setTimeout(function(){ try{ $('result').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} },200);
+  }
+  function nativeSave(){
+    var FS=plug('Filesystem');
+    if(!FS) return Promise.reject(new Error('Filesystem प्लगइन नहीं मिला'));
+    // पहले Movies/Modo3D में (गैलरी और V Player में दिखेगा), न बने तो Documents/Modo3D में
+    return writeBlob(FS,'EXTERNAL_STORAGE','Movies/Modo3D/'+lastName,lastBlob).then(function(){
+      return 'Movies/Modo3D';
+    },function(){
+      return writeBlob(FS,'DOCUMENTS','Modo3D/'+lastName,lastBlob).then(function(){ return 'Documents/Modo3D'; });
+    });
+  }
+  function nativeShare(){
+    var FS=plug('Filesystem'), SH=plug('Share');
+    if(!FS||!SH) return Promise.reject(new Error('Share प्लगइन नहीं मिला'));
+    return writeBlob(FS,'CACHE',lastName,lastBlob).then(function(){
+      return FS.getUri({path:lastName,directory:'CACHE'});
+    }).then(function(r){
+      return SH.share({title:'Modo 3D वीडियो',url:r.uri,dialogTitle:'वीडियो कहाँ भेजना है'});
+    });
+  }
+  function download(){
+    if(!lastUrl||!lastBlob) return;
+    if(isNative()){
+      toast('वीडियो फोन में सेव हो रहा है…');
+      nativeSave().then(function(where){
+        toast('सेव हो गया: '+where+'/'+lastName);
+        $('resNote').textContent+='\n📁 सेव जगह: '+where+'/'+lastName;
+      },function(){
+        return nativeShare();
+      }).catch(function(e){ showError('वीडियो सेव नहीं हुआ',e); });
+      return;
+    }
+    var a=document.createElement('a');
+    a.href=lastUrl; a.download=lastName; a.style.display='none';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('डाउनलोड शुरू हुआ');
+  }
+
+  /* ===== फ़ाइनल रेंडर: फ्रेम-दर-फ्रेम, हर 5 सेकंड का टुकड़ा सेव, रुककर आगे बढ़ सकता है ===== */
+  var DB=null, stopFinal=false;
+  function dbOp(m,k,v){
+    return new Promise(function(res,rej){
+      if(DB) return res(DB);
+      var q=indexedDB.open('modo3d_render',1);
+      q.onupgradeneeded=function(){q.result.createObjectStore('k')};
+      q.onsuccess=function(){DB=q.result;res(DB)};
+      q.onerror=function(){rej(q.error)};
+    }).then(function(d){
+      return new Promise(function(res,rej){
+        var s=d.transaction('k',m==='get'?'readonly':'readwrite').objectStore('k');
+        var r=m==='get'?s.get(k):(m==='put'?s.put(v,k):s.clear());
+        r.onsuccess=function(){res(r.result)}; r.onerror=function(){rej(r.error)};
+      });
+    });
+  }
+  function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+  function hsh(s){var h=5381;for(var i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h+':'+s.length}
+  function fmtT(s){s=Math.max(0,Math.round(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' घंटे '+m+' मिनट':m+' मिनट'}
+  function renderAt(t,dt){
+    curT=t;
+    for(var i=0;i<updaters.length;i++) updaters[i](t,dt);
+    syncRigs();
+    renderer.render(scene,camera);
+    stage.classList.add('filled');
+  }
+  /* MP4 फ़ाइल बनाने के छोटे औज़ार */
+  function u32(n){return [n>>>24&255,n>>>16&255,n>>>8&255,n&255]}
+  function u16(n){return [n>>8&255,n&255]}
+  function U(){var o=[];for(var i=0;i<arguments.length;i++)o.push.apply(o,u32(arguments[i]));return o}
+  function s4(s){return s.split('').map(function(c){return c.charCodeAt(0)})}
+  function bx(type){
+    var a=[].slice.call(arguments,1),len=8,p=8,i;
+    for(i=0;i<a.length;i++) len+=a[i].length;
+    var o=new Uint8Array(len); o.set(u32(len),0); o.set(s4(type),4);
+    for(i=0;i<a.length;i++){o.set(a[i],p);p+=a[i].length}
+    return o;
+  }
+  function buildMoov(m,sz,ks){
+    var n=sz.length,fps=m.fps,dur=Math.round(n/fps*1000),i;
+    var MAT=U(0x10000,0,0,0,0x10000,0,0,0,0x40000000);
+    var su=new Uint8Array(n*4); for(i=0;i<n;i++) su.set(u32(sz[i]),i*4);
+    var ku=new Uint8Array(ks.length*4); for(i=0;i<ks.length;i++) ku.set(u32(ks[i]),i*4);
+    var avc1=bx('avc1',[0,0,0,0,0,0],u16(1),U(0,0,0,0),u16(m.w),u16(m.h),U(0x480000,0x480000,0),u16(1),
+      new Array(32).fill(0),u16(0x18),u16(0xffff),bx('avcC',m.desc));
+    var stbl=bx('stbl',bx('stsd',U(0,1),avc1),bx('stts',U(0,1,n,1)),bx('stss',U(0,ks.length),ku),
+      bx('stsc',U(0,1,1,n,1)),bx('stsz',U(0,0,n),su),bx('stco',U(0,1,40)));
+    var minf=bx('minf',bx('vmhd',U(1),u16(0),u16(0),u16(0),u16(0)),
+      bx('dinf',bx('dref',U(0,1),bx('url ',U(1)))),stbl);
+    var mdia=bx('mdia',bx('mdhd',U(0,0,0,fps,n),u16(0x55c4),u16(0)),
+      bx('hdlr',U(0,0),s4('vide'),U(0,0,0),[86,0]),minf);
+    var tkhd=bx('tkhd',U(3,0,0,1,0,dur,0,0),u16(0),u16(0),u16(0),u16(0),MAT,U(m.w<<16,m.h<<16));
+    var mvhd=bx('mvhd',U(0,0,0,1000,dur,0x10000),u16(0x100),new Array(10).fill(0),MAT,U(0,0,0,0,0,0),U(2));
+    return bx('moov',mvhd,bx('trak',tkhd,mdia));
+  }
+  async function assemble(meta){
+    $('status').textContent='वीडियो जोड़ा जा रहा है…';
+    var blobs=[],sz=[],ks=[],n=0,SEG=meta.fps*5,q=0,r;
+    for(q=0;q*SEG<meta.total;q++){
+      r=await dbOp('get','seg'+q);
+      blobs.push(r.blob);
+      r.keys.forEach(function(k){ks.push(n+k+1)});
+      r.sizes.forEach(function(z){sz.push(z)});
+      n+=r.sizes.length;
+    }
+    var mdat=0; sz.forEach(function(z){mdat+=z});
+    var head=new Uint8Array(8); head.set(u32(mdat+8),0); head.set(s4('mdat'),4);
+    var ftyp=bx('ftyp',s4('isom'),u32(512),s4('isomiso2avc1mp41'));
+    var blob=new Blob([ftyp,head].concat(blobs,[buildMoov(meta,sz,ks)]),{type:'video/mp4'});
+    meta.finished=true; await dbOp('put','meta',meta);
+    var d=new Date(), p=function(x){return (x<10?'0':'')+x};
+    lastName='modo3d-final-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.mp4';
+    if(lastUrl){ try{URL.revokeObjectURL(lastUrl)}catch(e){} }
+    lastBlob=blob; lastUrl=URL.createObjectURL(blob); hasVideo=true;
+    var v=$('vid'); v.src=lastUrl; v.load();
+    var rn=$('resNote'); rn.style.whiteSpace='pre-line'; rn.className='note';
+    rn.textContent='फ़ाइल: '+lastName+' ('+(blob.size/1048576).toFixed(1)+' MB), '+Math.round(n/meta.fps)+' सेकंड';
+    $('result').classList.add('show'); $('btnResume').style.display='none';
+    $('status').textContent='फ़ाइनल रेंडर तैयार ✅';
+    download();
+  }
+  function checkJob(){
+    dbOp('get','meta').then(function(m){
+      var b=$('btnResume');
+      if(m&&!m.finished&&m.done>0){ b.style.display=''; b.textContent='↻ आगे बढ़ाओ ('+m.done*5+' सेकंड हो चुके)'; }
+      else b.style.display='none';
+    },function(){});
+  }
+  async function finalRender(resume){
+    if(mode!=='idle') return;
+    if(!window.VideoEncoder||!window.VideoFrame||!window.indexedDB){
+      showError('इस फोन में फ़ाइनल रेंडर नहीं चलेगा','फोन का Android System WebView और Chrome अपडेट करो। तब तक 🎬 वीडियो बनाओ चलेगा।'); return;
+    }
+    if(!runCode()) return;
+    invalidateVideo();
+    var fps=app.fps=25, w=canvas.width, h=canvas.height, total=Math.round(app.duration*fps), SEG=fps*5;
+    var sig=hsh($('code').value+'|'+w+'x'+h+'|'+total);
+    var meta=resume?await dbOp('get','meta'):null;
+    if(resume&&(!meta||meta.sig!==sig)){
+      showError('रुका हुआ रेंडर इस कोड का नहीं है','कोड या आकार/क्वालिटी बदल गई है। नया 🎞 फ़ाइनल रेंडर शुरू करो।'); return;
+    }
+    if(!meta){ await dbOp('clr'); meta={sig:sig,done:0,total:total,fps:fps,w:w,h:h,desc:null}; }
+    var cfg=null, cands=['avc1.640028','avc1.4D0028','avc1.42E028'], bits=h>=1080?12e6:8e6, c, tc;
+    for(c=0;c<cands.length&&!cfg;c++){
+      tc={codec:cands[c],width:w,height:h,bitrate:bits,framerate:fps,avc:{format:'avc'}};
+      try{ var rr=await VideoEncoder.isConfigSupported(tc); if(rr&&rr.supported) cfg=tc; }catch(e){}
+    }
+    if(!cfg){ showError('H.264 एन्कोडर नहीं मिला','इस फोन में फ़ाइनल रेंडर नहीं चलेगा। 🎬 वीडियो बनाओ इस्तेमाल करो।'); return; }
+    mode='final'; stopFinal=false; setButtons(); lockScreen();
+    var tStart=performance.now(), doneF=meta.done*SEG, startF=doneF, failed=null, sg, i, parts, sizes, keys, enc;
+    function outFn(ch,md){
+      var b=new Uint8Array(ch.byteLength); ch.copyTo(b);
+      if(ch.type==='key') keys.push(sizes.length);
+      sizes.push(b.length); parts.push(b);
+      var d=md&&md.decoderConfig&&md.decoderConfig.description;
+      if(d){
+        var dd=Array.from(new Uint8Array(d.buffer?d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength):d));
+        if(!meta.desc) meta.desc=dd;
+        else if(meta.desc.join()!==dd.join()) failed=new Error('एन्कोडर की सेटिंग बदल गई। नया 🎞 फ़ाइनल रेंडर शुरू करो।');
+      }
+    }
+    try{
+      for(sg=meta.done;sg*SEG<total&&!stopFinal&&!failed;sg++){
+        parts=[]; sizes=[]; keys=[];
+        enc=new VideoEncoder({output:outFn,error:function(e){failed=e}});
+        enc.configure(cfg);
+        var a=sg*SEG, e2=Math.min(total,a+SEG);
+        for(i=a;i<e2;i++){
+          if(stopFinal||failed) break;
+          renderAt(i/fps,1/fps);
+          var fr=new VideoFrame(canvas,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
+          enc.encode(fr,{keyFrame:i===a}); fr.close();
+          while(enc.encodeQueueSize>3&&!failed) await sleep(4);
+          doneF++;
+          if(i%8===0){
+            var spf=(performance.now()-tStart)/1000/Math.max(1,doneF-startF);
+            $('status').textContent='फ़ाइनल रेंडर '+Math.round(doneF*100/total)+'% · बचा लगभग '+fmtT((total-doneF)*spf)+' · '+spf.toFixed(2)+' सेकंड/फ़्रेम';
+            $('time').textContent=(doneF/fps).toFixed(0)+' / '+Math.round(app.duration)+' सेकंड';
+            $('barfill').style.width=(doneF*100/total)+'%';
+            await sleep(0);
+          }
+        }
+        if(!stopFinal&&!failed) await enc.flush();
+        try{ enc.close(); }catch(_){}
+        if(failed) throw failed;
+        if(stopFinal) break;
+        await dbOp('put','seg'+sg,{blob:new Blob(parts),sizes:sizes,keys:keys});
+        meta.done=sg+1; await dbOp('put','meta',meta);
+      }
+    }catch(e){ failed=e; }
+    unlockScreen(); mode='idle'; setButtons();
+    if(failed){ showError('फ़ाइनल रेंडर रुक गया',failed); checkJob(); return; }
+    if(stopFinal){ $('status').textContent='रोका गया। ↻ आगे बढ़ाओ दबाने पर वहीं से शुरू होगा'; checkJob(); return; }
+    try{ await assemble(meta); }catch(e){ showError('वीडियो जोड़ा नहीं गया',e); }
+  }
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden&&mode==='rec') recInterrupted=true;
+    if(!document.hidden&&mode==='rec') toast('रिकॉर्ड के बीच में बाहर गए थे');
+  });
+
+  /* ---------- बटन जोड़ना ---------- */
+  $('btnRun').onclick=playMade;
+  $('btnRec').onclick=startRecording;
+  $('btnFinal').onclick=function(){ finalRender(false); };
+  $('btnResume').onclick=function(){ finalRender(true); };
+  checkJob();
+  initModels();
+  $('btnDl').onclick=download;
+  $('btnShare').onclick=function(){
+    if(!lastBlob) return;
+    nativeShare().catch(function(e){ var m=String((e&&e.message)||e||''); if(!/cancel/i.test(m)) showError('शेयर नहीं हुआ',e); });
+  };
+  if(isNative()){
+    $('btnShare').style.display='';
+    $('btnDl').textContent='💾 फोन में सेव करो';
+  }
+  $('btnCopyErr').onclick=function(){
+    copyText(lastErrorText||errMsg.textContent).then(function(ok){ toast(ok?'कॉपी हो गया। AI की चैट में चिपकाओ':'कॉपी नहीं हुआ'); });
+  };
+  $('btnRules').onclick=function(){
+    copyText(RULES+modelRules()).then(function(ok){ toast(ok?'नियम कॉपी हो गए। किसी भी AI की चैट में चिपकाओ':'कॉपी नहीं हुआ'); });
+  };
+  $('btnPaste').onclick=function(){
+    if(!navigator.clipboard||!navigator.clipboard.readText){ toast('बॉक्स को दबाकर रखो और "चिपकाओ" चुनो'); return; }
+    navigator.clipboard.readText().then(function(txt){
+      if(!txt){ toast('कुछ कॉपी नहीं किया हुआ है'); return; }
+      $('code').value=txt; store.set('modo3d_code',txt); invalidateVideo(); hideError();
+      toast('कोड चिपक गया। अब 🎬 वीडियो बनाओ दबाओ');
+    },function(){ toast('बॉक्स को दबाकर रखो और "चिपकाओ" चुनो'); });
+  };
+  $('btnClear').onclick=function(){
+    var c=$('code'); if(!c.value) return;
+    if(c.value!==SAMPLE && !confirm('बॉक्स का सारा कोड मिट जाएगा। ठीक है?')) return;
+    c.value=''; store.set('modo3d_code',''); invalidateVideo(); c.focus();
+  };
+  $('btnSample').onclick=function(){
+    var c=$('code');
+    if(c.value.trim()&&c.value!==SAMPLE&&!confirm('बॉक्स का कोड नमूने से बदल जाएगा। ठीक है?')) return;
+    c.value=SAMPLE; store.set('modo3d_code',SAMPLE); invalidateVideo(); hideError();
+    toast('नमूना आ गया। अब 🎬 वीडियो बनाओ दबाओ');
+  };
+  $('btnSample3').onclick=function(){
+    var c=$('code');
+    if(c.value.trim()&&c.value!==SAMPLE&&c.value!==SAMPLE2&&c.value!==SAMPLE3&&!confirm('बॉक्स का कोड नमूने से बदल जाएगा। ठीक है?')) return;
+    c.value=SAMPLE3; store.set('modo3d_code',SAMPLE3); invalidateVideo(); hideError();
+    toast('मॉडल नमूना आ गया। पहले 👤 से army_girl जोड़ो, फिर 🎬 दबाओ');
+  };
+  $('btnSample2').onclick=function(){
+    var c=$('code');
+    if(c.value.trim()&&c.value!==SAMPLE&&c.value!==SAMPLE2&&!confirm('बॉक्स का कोड नमूने से बदल जाएगा। ठीक है?')) return;
+    c.value=SAMPLE2; store.set('modo3d_code',SAMPLE2); invalidateVideo(); hideError();
+    toast('सैनिक नमूना आ गया। अब 🎬 वीडियो बनाओ या 🎞 फ़ाइनल रेंडर दबाओ');
+  };
+  $('code').addEventListener('input',function(){ store.set('modo3d_code',$('code').value); invalidateVideo(); });
+  ['aspect','quality'].forEach(function(id){
+    $(id).onchange=function(){ store.set('modo3d_'+id,$(id).value); applySize(); };
+  });
+
+  /* पिछली सेटिंग लौटाना */
+  var savedCode=store.get('modo3d_code','');
+  $('code').value=savedCode||SAMPLE;
+  var sa=store.get('modo3d_aspect',''); if(sa) $('aspect').value=sa;
+  var sq=store.get('modo3d_quality',''); if(sq) $('quality').value=sq;
+  if($('aspect').value===''){ $('aspect').value='16:9'; }
+  if($('quality').value===''){ $('quality').value='720'; }
+  applySize();
+  setButtons();
+  $('status').textContent='तैयार। कोड डालो, फिर 🎬 वीडियो बनाओ दबाओ';
+
+  /* ऐप की तरह इंस्टॉल करने का बटन (सिर्फ़ ब्राउज़र में) */
+  var deferred=null;
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault(); deferred=e; $('btnInstall').style.display='block';
+  });
+  $('btnInstall').onclick=function(){
+    if(!deferred) return;
+    deferred.prompt(); deferred.userChoice.then(function(){ deferred=null; $('btnInstall').style.display='none'; });
+  };
+
+  /* जाँच के लिए (डेवलपर) */
+  window.__modo={app:app,playMade:playMade,startRecording:startRecording,getMode:function(){return mode},
+    hasVideo:function(){return hasVideo},getBlob:function(){return lastBlob}};
+}
+
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNative()){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+})();
+</script>
+</body>
+</html>
