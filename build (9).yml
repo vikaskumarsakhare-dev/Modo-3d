@@ -1,0 +1,434 @@
+name: Build Modo 3D APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Check that the signing key is present
+        run: |
+          if [ ! -f debug.keystore ]; then
+            echo "Error: debug.keystore was not found in the repository. Upload it too."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > key_info.txt 2>&1; then
+            cat key_info.txt
+            echo "Error: debug.keystore cannot be opened (wrong file or damaged upload)."
+            exit 1
+          fi
+          cat key_info.txt
+
+      - name: Create icon
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y librsvg2-bin
+          mkdir -p icons
+          cat > icons/icon.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+            <defs>
+              <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+                <stop offset="0" stop-color="#27456f"/>
+                <stop offset="0.6" stop-color="#14233d"/>
+                <stop offset="1" stop-color="#0a101c"/>
+              </radialGradient>
+              <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ffe3ad"/>
+                <stop offset="1" stop-color="#ffc067"/>
+              </linearGradient>
+              <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ff9a4a"/>
+                <stop offset="1" stop-color="#f06a22"/>
+              </linearGradient>
+              <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#e8582a"/>
+                <stop offset="1" stop-color="#b8361a"/>
+              </linearGradient>
+              <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="6"/>
+              </filter>
+            </defs>
+            <rect width="512" height="512" fill="url(#bg)"/>
+            <ellipse cx="256" cy="392" rx="120" ry="22" fill="#000" opacity="0.35" filter="url(#glow)"/>
+            <ellipse cx="256" cy="268" rx="178" ry="64" fill="none" stroke="#3ee0c1" stroke-opacity="0.55" stroke-width="13"/>
+            <g stroke="#0a1220" stroke-width="6" stroke-linejoin="round">
+              <polygon points="256,140 362,201 256,262 150,201" fill="url(#top)"/>
+              <polygon points="150,201 256,262 256,384 150,323" fill="url(#left)"/>
+              <polygon points="256,262 362,201 362,323 256,384" fill="url(#right)"/>
+            </g>
+            <polyline points="162,212 244,259" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 78 268 A 178 64 0 0 0 434 268" fill="none" stroke="#3ee0c1" stroke-width="13" stroke-linecap="round"/>
+            <circle cx="388" cy="313" r="19" fill="#ffffff"/>
+            <circle cx="388" cy="313" r="9" fill="#0a1220"/>
+          </svg>
+          EOF
+          sed -e '/<rect width="512"/d' -e 's#</defs>#</defs><g transform="translate(31 31) scale(0.88)">#' -e 's#</svg>#</g></svg>#' icons/icon.svg > icons/fg.svg
+
+      - name: Create Android project
+        run: |
+          mkdir app
+          cd app
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 three@0.128.0 world-atlas@2.0.2
+          mkdir www
+          cp ../index.html www/index.html
+          cp ../modo-toon-*.js www/
+          cp ../UniversalGLBImporter.js www/
+          cp node_modules/three/build/three.min.js www/three.min.js
+          cp node_modules/world-atlas/countries-110m.json www/countries-110m.json
+          cp node_modules/world-atlas/countries-50m.json www/countries-50m.json
+          for f in examples/js/loaders/GLTFLoader.js examples/js/exporters/GLTFExporter.js; do
+            if [ -f node_modules/three/$f ]; then cp node_modules/three/$f www/; else echo "Not found: $f"; fi
+          done
+          # 3D model decoders, from the SAME three@0.128.0 package (Draco, Meshopt, KTX2/Basis) - inside the app, no internet needed later
+          mkdir -p www/decoders/draco www/decoders/basis
+          : > ../decoders-report.txt
+          for f in examples/js/loaders/DRACOLoader.js examples/js/loaders/KTX2Loader.js examples/js/libs/meshopt_decoder.js examples/js/libs/zstddec.js; do
+            if [ -f node_modules/three/$f ]; then cp node_modules/three/$f www/; echo "ok      $f" >> ../decoders-report.txt; else echo "MISSING $f" >> ../decoders-report.txt; fi
+          done
+          for f in draco_decoder.js draco_decoder.wasm draco_wasm_wrapper.js; do
+            if [ -f node_modules/three/examples/js/libs/draco/$f ]; then cp node_modules/three/examples/js/libs/draco/$f www/decoders/draco/; echo "ok      draco/$f" >> ../decoders-report.txt; else echo "MISSING draco/$f" >> ../decoders-report.txt; fi
+          done
+          for f in basis_transcoder.js basis_transcoder.wasm; do
+            if [ -f node_modules/three/examples/js/libs/basis/$f ]; then cp node_modules/three/examples/js/libs/basis/$f www/decoders/basis/; echo "ok      basis/$f" >> ../decoders-report.txt; else echo "MISSING basis/$f" >> ../decoders-report.txt; fi
+          done
+          cat ../decoders-report.txt
+          rsvg-convert -w 192 -h 192 ../icons/icon.svg -o www/icon-192.png
+          rsvg-convert -w 512 -h 512 ../icons/icon.svg -o www/icon-512.png
+          npx cap telemetry off || true
+          npx cap init "Modo 3D" com.modo3d.app --web-dir www
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply icon and settings
+        working-directory: app
+        run: |
+          RES=android/app/src/main/res
+          for d in "mdpi 48 108" "hdpi 72 162" "xhdpi 96 216" "xxhdpi 144 324" "xxxhdpi 192 432"; do
+            set -- $d
+            mkdir -p $RES/mipmap-$1
+            rsvg-convert -w $2 -h $2 ../icons/icon.svg -o $RES/mipmap-$1/ic_launcher.png
+            rsvg-convert -w $2 -h $2 ../icons/icon.svg -o $RES/mipmap-$1/ic_launcher_round.png
+            rsvg-convert -w $3 -h $3 ../icons/fg.svg -o $RES/mipmap-$1/ic_launcher_foreground.png
+          done
+          mkdir -p $RES/values $RES/mipmap-anydpi-v26
+          cat > $RES/values/ic_launcher_background.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#14233D</color>
+          </resources>
+          XML
+          cat > $RES/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          cp $RES/mipmap-anydpi-v26/ic_launcher.xml $RES/mipmap-anydpi-v26/ic_launcher_round.xml
+          cat > android/app/src/main/java/com/modo3d/app/MainActivity.java <<'JAVA'
+          package com.modo3d.app;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              }
+          }
+          JAVA
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n</manifest>#' $M
+          VC=$(( $(date +%s) / 60 ))
+          sed -i "s/versionCode 1/versionCode $VC/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName\|applicationId" android/app/build.gradle
+          if ! grep -q "versionCode $VC" android/app/build.gradle; then echo "Error: versionCode was not set"; exit 1; fi
+
+      - name: Add background rendering (falls back to the simple app if it does not build)
+        working-directory: app
+        run: |
+          J=android/app/src/main/java/com/modo3d/app
+          M=android/app/src/main/AndroidManifest.xml
+          cp $J/MainActivity.java MainActivity.simple.java
+          cp $M AndroidManifest.simple.xml
+          cat > $J/MainActivity.java <<'JAVA'
+          package com.modo3d.app;
+
+          import android.Manifest;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              static volatile boolean keep = false;
+              static volatile boolean visible = true;
+
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  try {
+                      getBridge().getWebView().addJavascriptInterface(new ModoNative(), "ModoNative");
+                  } catch (Exception e) {
+                  }
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  visible = true;
+              }
+
+              @Override
+              public void onPause() {
+                  super.onPause();
+                  visible = false;
+                  if (keep) { wakeWeb(); }
+              }
+
+              @Override
+              public void onStop() {
+                  super.onStop();
+                  if (keep) { wakeWeb(); }
+              }
+
+              private void wakeWeb() {
+                  try {
+                      WebView w = getBridge().getWebView();
+                      w.onResume();
+                      w.resumeTimers();
+                  } catch (Exception e) {
+                  }
+              }
+
+              private void askNotify() {
+                  if (Build.VERSION.SDK_INT >= 33
+                          && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 77);
+                  }
+              }
+
+              public class ModoNative {
+                  @JavascriptInterface
+                  public void keepAlive(final boolean on, final String text) {
+                      runOnUiThread(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  keep = on;
+                                  Intent i = new Intent(MainActivity.this, ModoKeepService.class);
+                                  i.putExtra("text", text == null ? "Making your video..." : text);
+                                  if (on) {
+                                      askNotify();
+                                      if (Build.VERSION.SDK_INT >= 26) {
+                                          startForegroundService(i);
+                                      } else {
+                                          startService(i);
+                                      }
+                                  } else {
+                                      stopService(i);
+                                  }
+                              } catch (Exception e) {
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void done(final String text) {
+                      if (visible) { return; }
+                      try {
+                          ModoKeepService.post(MainActivity.this, text);
+                      } catch (Exception e) {
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public void batterySettings() {
+                      runOnUiThread(new Runnable() {
+                          @Override
+                          public void run() {
+                              try {
+                                  startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                              } catch (Exception e) {
+                              }
+                          }
+                      });
+                  }
+              }
+          }
+          JAVA
+          cat > $J/ModoKeepService.java <<'JAVA'
+          package com.modo3d.app;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.os.IBinder;
+          import android.os.PowerManager;
+
+          public class ModoKeepService extends Service {
+              static final String CH = "modo_render";
+              private PowerManager.WakeLock wl;
+
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
+              }
+
+              static void channel(Context c) {
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                      nm.createNotificationChannel(new NotificationChannel(CH, "Video making", NotificationManager.IMPORTANCE_LOW));
+                  }
+              }
+
+              static Notification build(Context c, String text, boolean ongoing) {
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      b = new Notification.Builder(c, CH);
+                  } else {
+                      b = new Notification.Builder(c);
+                  }
+                  b.setContentTitle("Modo 3D").setContentText(text).setSmallIcon(android.R.drawable.stat_sys_download).setOngoing(ongoing);
+                  if (!ongoing) { b.setAutoCancel(true); }
+                  Intent li = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+                  if (li != null) {
+                      int fl = PendingIntent.FLAG_UPDATE_CURRENT;
+                      if (Build.VERSION.SDK_INT >= 23) { fl |= PendingIntent.FLAG_IMMUTABLE; }
+                      b.setContentIntent(PendingIntent.getActivity(c, 0, li, fl));
+                  }
+                  return b.build();
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  String text = "Making your video...";
+                  if (intent != null && intent.getStringExtra("text") != null) { text = intent.getStringExtra("text"); }
+                  channel(this);
+                  Notification n = build(this, text, true);
+                  try {
+                      if (Build.VERSION.SDK_INT >= 29) {
+                          startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                      } else {
+                          startForeground(1, n);
+                      }
+                  } catch (Exception e) {
+                  }
+                  if (wl == null) {
+                      PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                      if (pm != null) {
+                          wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "modo3d:render");
+                          wl.acquire(6 * 60 * 60 * 1000L);
+                      }
+                  }
+                  return START_NOT_STICKY;
+              }
+
+              @Override
+              public void onDestroy() {
+                  try {
+                      if (wl != null && wl.isHeld()) { wl.release(); }
+                  } catch (Exception e) {
+                  }
+                  super.onDestroy();
+              }
+
+              static void post(Context c, String text) {
+                  channel(c);
+                  NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                  nm.notify(2, build(c, text, false));
+              }
+          }
+          JAVA
+          sed -i 's#</application>#        <service android:name=".ModoKeepService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n</manifest>#' $M
+          grep -n "ModoKeepService\|FOREGROUND_SERVICE" $M
+
+      - name: Build the APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          if ./gradlew assembleDebug --no-daemon; then
+            echo "yes" > ../../bg.txt
+          else
+            echo "The background part did not build. Using the simple app instead."
+            cp ../MainActivity.simple.java app/src/main/java/com/modo3d/app/MainActivity.java
+            cp ../AndroidManifest.simple.xml app/src/main/AndroidManifest.xml
+            rm -f app/src/main/java/com/modo3d/app/ModoKeepService.java
+            ./gradlew assembleDebug --no-daemon
+            echo "no (it did not build on this run)" > ../../bg.txt
+          fi
+
+      - name: Rename the APK
+        run: cp app/android/app/build/outputs/apk/debug/app-debug.apk Modo3D.apk
+
+      - name: Show the signing key and version of the APK
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt dump badging Modo3D.apk | head -1 | tee badge.txt || true
+          $BT/apksigner verify --print-certs Modo3D.apk | tee certs.txt || true
+          {
+            echo "Background rendering in this APK: $(cat bg.txt)"
+            echo
+            echo "3D model decoders (Draco / Meshopt / KTX2), copied from three@0.128.0:"
+            echo '```'
+            cat decoders-report.txt 2>/dev/null || echo "(no report)"
+            echo '```'
+            echo
+            echo "Update check (these must stay the same in every build, except versionCode which must grow):"
+            echo
+            echo '```'
+            cat badge.txt
+            grep -i "SHA-256" certs.txt | head -1
+            echo '```'
+            echo
+            echo "If the phone says the app cannot be updated: the SHA-256 line above is different from the one of the installed app (uninstall once), or the package name differs."
+          } > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Modo3D-APK
+          path: Modo3D.apk
+
+      - name: Create the download page (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Modo 3D APK ${{ github.run_number }}
+          body_path: notes.md
+          files: Modo3D.apk
