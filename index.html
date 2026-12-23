@@ -543,7 +543,7 @@ function loadThree(cb){
     });
   }
   function loadModo(cb2){
-    var files=['modo-toon-core.js','modo-toon-char.js','modo-toon-world.js','modo-toon-fx.js','modo-toon-extra.js','modo-toon-act.js','modo-toon-audio.js','modo-toon-docs.js'],left=files.length;
+    var files=['modo-toon-core.js','modo-toon-char.js','modo-toon-world.js','modo-toon-fx.js','modo-toon-extra.js','modo-toon-act.js','modo-toon-audio.js','modo-toon-docs.js','modo-toon-work.js'],left=files.length;
     files.forEach(function(f){
       var sc=document.createElement('script'); sc.src=f; sc.async=false;     /* download together, run in this order */
       sc.onload=sc.onerror=function(){ if(--left===0) cb2(); };
